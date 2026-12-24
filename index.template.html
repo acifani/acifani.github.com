@@ -92,7 +92,8 @@
       outline-offset: 4px;
     }
 
-    p a {
+    p a,
+    .intro a {
       display: inline;
     }
 
@@ -156,9 +157,15 @@
       letter-spacing: -0.01em;
     }
 
-    .intro p {
-      margin: 0 0 0.9em;
+    .intro p,
+    .intro dl,
+    .intro dd {
+      margin: 0 0 0.85em;
       text-wrap: pretty;
+    }
+
+    .intro dt {
+      color: var(--blue-ink);
     }
 
     .projects,
@@ -305,10 +312,15 @@
     <h1>Alessandro<br />Cifani</h1>
     <div>
       <div class="intro">
-        <p>I’m Alessandro, an engineering manager at TeamSystem.</p>
-        <p>I care about whether what we ship makes a difference to the people using it. Engineering is the tool that gets us there.</p>
-        <p>I say things straight, and I trust people to own their work from start to finish.</p>
-        <p>I still write software in my free time. Mostly small things, for fun.</p>
+        <p>I’m Alessandro. I manage engineers for a living and write software for fun.</p>
+        <dl>
+          <dt>Now</dt>
+          <dd>Engineering manager at TeamSystem. I look after the engineering of software for gyms, hotels, restaurants, shops, condominiums and associations.</dd>
+          <dt>Before</dt>
+          <dd>Staff Engineer and Tech Lead at Subito, the Italian classifieds site, part of Adevinta. I worked on making our developers’ days easier, and gave <a href="https://youtu.be/yzrx2vUVfN4">a talk</a> about one of the ways we did it.</dd>
+          <dt>Outside work</dt>
+          <dd>I still make things. Some turned out to be useful to other people, and one is a bottle holder. Otherwise it’s Formula 1, football, 3D printing, books and a cat.</dd>
+        </dl>
       </div>
 
       <dl class="projects">
@@ -336,7 +348,7 @@
         </div>
       </dl>
 
-      <p class="more">The rest is on <a href="https://github.com/acifani">GitHub</a>. There’s also a talk I gave at reactjsday 2022, <a href="https://youtu.be/yzrx2vUVfN4">Subito’s journey to a scalable monorepo</a>.</p>
+      <p class="more">The rest is on <a href="https://github.com/acifani">GitHub</a>.</p>
     </div>
   </main>
 
