@@ -1,48 +1,113 @@
-import { createFlock } from './flock.js';
-import { createNightSky } from './night-sky.js';
+import { createMorning } from './morning.js';
+import { createNight } from './night.js';
+import { loadImage } from './webgl.js';
 
-const MAX_SHARPNESS = 2;
-const LOW_SHARPNESS = 1.25;
-const SLOW_FRAME_MS = 37; // slower than this is under about 27 frames a second
-const FRAMES_BEFORE_EASING = 45;
+// Sharpness is the number of canvas pixels per CSS pixel. The paintings are soft,
+// so on a large screen more than this makes no visible difference.
+const SHARPEST = { wide: 1.5, tall: 2 };
+const BLURRIEST = 0.7;
+const IMAGE_WIDTH = { wide: 2560, tall: 1100 };
+
+// A device that can't keep up moves down this list, and then draws fewer birds.
+const EASE = [1, 0.8, 0.6];
+const SLOW_FRAME_MS = 21; // under about 48 frames a second
+const FRAMES_TO_JUDGE = 30;
+
+const PAN = { x: 0.0045, y: 0.006 }; // how far the view moves, as a part of the painting
+const PAN_SMOOTHING_MS = 420;
 
 const phone = matchMedia('(max-width: 760px)'); // the same width as in the page's CSS
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-const flock = createFlock(document.querySelector('#flock'));
-const nightSky = createNightSky(document.querySelector('#stars'), document.querySelector('#faint-stars'));
-const scenes = [flock, nightSky];
-const visible = new Set();
+const paintings = [
+  { name: 'morning', create: createMorning, antialias: true }, // for the wings of the birds
+  { name: 'night', create: createNight, antialias: false },
+].map((painting) => ({ ...painting, canvas: document.querySelector(`#${painting.name}`), scene: null, isVisible: false, pan: [0, 0], losses: 0 }));
 
-let sharpness = Math.min(MAX_SHARPNESS, devicePixelRatio || 1);
+let level = 0; // in EASE
 let frameRequest = 0;
 let previousTime = 0;
 let averageFrame = 16;
-let framesSinceEasing = 0;
+let framesJudged = 0;
+let frameBeforeEasing = Infinity;
+let canEase = true;
+let mouse = { x: 0, y: 0 }; // from -1 to 1 across the window
 
-function resize() {
-  for (const scene of scenes) {
-    scene.resize({ isTall: phone.matches, sharpness });
-    scene.draw();
-  }
+function sharpness() {
+  const shape = phone.matches ? 'tall' : 'wide';
+  const best = Math.min(devicePixelRatio || 1, SHARPEST[shape], IMAGE_WIDTH[shape] / innerWidth);
+  return Math.max(Math.min(best, BLURRIEST), best * EASE[level]);
+}
+
+// The still painting stays in place until the moving one is ready, and forever if that fails.
+async function start(painting) {
+  const { canvas, name, create, antialias } = painting;
+  const isTall = phone.matches;
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias, depth: false, powerPreference: 'low-power' });
+  if (!gl) return;
+  const path = `/img/${name}-${isTall ? 'tall' : 'wide'}`;
+  const images = await Promise.all(['', '-sky', '-water', '-mask'].map((layer) => loadImage(`${path}${layer}.webp`)));
+  const scene = await create(gl, { isTall, images });
+  for (const image of images) image.close();
+  if (painting.canvas !== canvas) return; // it was replaced in the meantime
+
+  painting.scene = scene;
+  scene.resize(sharpness());
+  scene.step(0);
+  scene.draw();
+  canvas.classList.add('ready');
+  startOrStop();
+}
+
+function tryToStart(painting) {
+  painting.hasStarted = true;
+  start(painting).catch((error) => console.warn(`The ${painting.name} painting stays still.`, error));
+}
+
+// Phones have paintings of their own, so a different width class starts from scratch.
+function restart(painting) {
+  const { canvas } = painting;
+  const fresh = canvas.cloneNode();
+  fresh.classList.remove('ready');
+  observer.unobserve(canvas);
+  canvas.replaceWith(fresh);
+  canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  Object.assign(painting, { canvas: fresh, scene: null, isVisible: false, hasStarted: false });
+  prepare(painting);
 }
 
 function frame(now) {
   frameRequest = requestAnimationFrame(frame);
-  const ms = Math.min(60, now - previousTime);
+  const elapsed = Math.min(100, now - previousTime);
   previousTime = now;
-  easeOffIfSlow(ms);
-  for (const scene of visible) {
-    scene.step(ms);
-    scene.draw();
+  averageFrame += (Math.min(elapsed, 50) - averageFrame) * 0.06; // one hiccup doesn't make a slow device
+  // Frames are shown at a steady pace even when their timestamps are a little off
+  const ms = Math.abs(elapsed - averageFrame) < averageFrame * 0.3 ? averageFrame : elapsed;
+  easeOffIfSlow();
+  for (const painting of paintings) {
+    if (!painting.isVisible || !painting.scene) continue;
+    movePan(painting, ms);
+    painting.scene.step(ms);
+    painting.scene.draw();
   }
+}
+
+// The view follows the mouse and the scrolling a little, which gives the painting depth.
+function movePan({ canvas, scene, pan }, ms) {
+  const box = canvas.getBoundingClientRect();
+  const scrolled = Math.max(-1, Math.min(1, (innerHeight / 2 - (box.top + box.height / 2)) / innerHeight));
+  const follow = 1 - Math.exp(-ms / PAN_SMOOTHING_MS);
+  pan[0] += (mouse.x * PAN.x - pan[0]) * follow;
+  pan[1] += (mouse.y * PAN.y * 0.5 + scrolled * PAN.y - pan[1]) * follow;
+  scene.setPan(pan[0], pan[1]);
 }
 
 // Runs only while a painting is on screen, and never for people who prefer less motion.
 function startOrStop() {
-  const shouldRun = visible.size > 0 && !reducedMotion.matches;
+  const shouldRun = !reducedMotion.matches && paintings.some(({ isVisible, scene }) => isVisible && scene);
   if (shouldRun && !frameRequest) {
     previousTime = performance.now();
+    framesJudged = 0;
     frameRequest = requestAnimationFrame(frame);
   } else if (!shouldRun && frameRequest) {
     cancelAnimationFrame(frameRequest);
@@ -50,17 +115,25 @@ function startOrStop() {
   }
 }
 
-// On a device that can't keep up, draw a little coarser first, then with fewer birds.
-function easeOffIfSlow(ms) {
-  averageFrame += (ms - averageFrame) * 0.06;
-  framesSinceEasing++;
-  if (averageFrame < SLOW_FRAME_MS || framesSinceEasing < FRAMES_BEFORE_EASING) return;
-  framesSinceEasing = 0;
-  if (sharpness > LOW_SHARPNESS) {
-    sharpness = LOW_SHARPNESS;
-    for (const scene of scenes) scene.setSharpness(sharpness);
-  } else if (visible.has(flock)) {
-    flock.thin();
+function setLevel(newLevel) {
+  level = newLevel;
+  for (const { scene } of paintings) scene?.setSharpness(sharpness());
+}
+
+function easeOffIfSlow() {
+  if (!canEase || ++framesJudged < FRAMES_TO_JUDGE || averageFrame < SLOW_FRAME_MS) return;
+  framesJudged = 0;
+  if (averageFrame > frameBeforeEasing * 0.93) {
+    // The last step made no difference, so the browser itself holds back, to save power for example
+    canEase = false;
+    setLevel(level - 1);
+    return;
+  }
+  if (level < EASE.length - 1) {
+    frameBeforeEasing = averageFrame;
+    setLevel(level + 1);
+  } else {
+    canEase = paintings[0].scene?.thin() ?? false;
   }
 }
 
@@ -69,29 +142,53 @@ function positionOn(canvas, event) {
   return { x: event.clientX - box.left, y: event.clientY - box.top };
 }
 
-flock.canvas.addEventListener('pointermove', (event) => flock.setPointer(positionOn(flock.canvas, event)));
-flock.canvas.addEventListener('pointerleave', () => flock.setPointer(null));
-nightSky.canvas.addEventListener('click', (event) => {
-  nightSky.light(positionOn(nightSky.canvas, event));
-  nightSky.draw();
-});
-
-resize();
-
-let width = flock.canvas.offsetWidth;
-new ResizeObserver(() => {
-  if (flock.canvas.offsetWidth === width) return; // only the height changed
-  width = flock.canvas.offsetWidth;
-  resize();
-}).observe(flock.canvas);
-
 const observer = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) {
-    const scene = scenes.find(({ canvas }) => canvas === target);
-    if (isIntersecting) visible.add(scene);
-    else visible.delete(scene);
+    const painting = paintings.find(({ canvas }) => canvas === target);
+    if (painting) painting.isVisible = isIntersecting;
   }
   startOrStop();
 });
-for (const { canvas } of scenes) observer.observe(canvas);
+
+function prepare(painting) {
+  const { canvas } = painting;
+  observer.observe(canvas);
+
+  // Gets ready a little before it scrolls into view
+  const approach = new IntersectionObserver(([{ isIntersecting }]) => {
+    if (!isIntersecting) return;
+    approach.disconnect();
+    if (painting.canvas === canvas) tryToStart(painting);
+  }, { rootMargin: '100% 0%' });
+  approach.observe(canvas);
+
+  canvas.addEventListener('pointermove', (event) => painting.scene?.setPointer?.(positionOn(canvas, event)));
+  for (const type of ['pointerleave', 'pointerup', 'pointercancel']) {
+    canvas.addEventListener(type, () => painting.scene?.setPointer?.(null));
+  }
+  canvas.addEventListener('click', (event) => {
+    painting.scene?.touch(positionOn(canvas, event));
+    if (!frameRequest) painting.scene?.draw();
+  });
+  canvas.addEventListener('webglcontextlost', () => {
+    if (painting.canvas === canvas && ++painting.losses < 4) restart(painting);
+  });
+}
+
+for (const painting of paintings) prepare(painting);
+
+let width = innerWidth;
+addEventListener('resize', () => {
+  if (innerWidth === width) return; // only the height changed, as when a phone hides its address bar
+  width = innerWidth;
+  for (const { scene } of paintings) {
+    scene?.resize(sharpness());
+    scene?.draw();
+  }
+});
+addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse') return;
+  mouse = { x: event.clientX / innerWidth * 2 - 1, y: event.clientY / innerHeight * 2 - 1 };
+}, { passive: true });
+phone.addEventListener('change', () => paintings.forEach(restart));
 reducedMotion.addEventListener('change', startOrStop);

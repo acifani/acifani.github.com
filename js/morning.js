@@ -1,0 +1,371 @@
+// The morning lake: slow clouds, moving water, and a flock of birds that is
+// mirrored in it. Drawn over the still painting, which stays as the fallback.
+//
+// To keep the work per frame small, everything soft is drawn on small layers
+// first, and the slowest of those are not drawn on every frame.
+
+import { DISTANCE, FLOATS_PER_BIRD, STEP_SECONDS, createMurmuration } from './murmuration.js';
+import { PAINTING_GLSL, SCENE_GLSL, SKY_FRAGMENT } from './painting.glsl.js';
+import { createLayer, createNoise, createProgram, createTexture, describeBuffer } from './webgl.js';
+
+const PAINTINGS = {
+  wide: { ratio: 2560 / 1440, grain: 2560 / 256, birds: 3200, birdSize: 2.9, unitsPerHeight: 720, imageWidth: 2560 },
+  tall: { ratio: 1100 / 1870, grain: 1100 / 256, birds: 1300, birdSize: 3.3, unitsPerHeight: 1069, imageWidth: 1100 },
+};
+const WATERLINE = 0.7;
+const WATER_TOP = 0.66; // where the water image starts
+const EYE_LEVEL = 16; // height of the viewer above the lake
+const WARM_UP_STEPS = 90;
+
+// One bird, seen from above: how far along its body, how far across, how far
+// up, and how much the point moves with the wing beat. Lengths are in bird lengths.
+const BIRD = (() => {
+  const beak = [1, 0, 0, 0], tail = [-1.15, 0, 0, 0];
+  const back = [0.1, 0, 0.17, 0], belly = [0.2, 0, -0.17, 0];
+  const triangles = [beak, back, tail, beak, belly, tail];
+  for (const side of [-1, 1]) {
+    const shoulder = [0.55, side * 0.12, 0.05, 0], hip = [-0.3, side * 0.12, -0.05, 0];
+    const elbow = [0.72, side * 0.9, 0.1, 0.45], crook = [0.16, side * 0.85, 0, 0.42];
+    const tip = [-0.3, side * 2.05, 0.06, 1.15];
+    triangles.push(shoulder, elbow, hip, elbow, crook, hip, elbow, tip, crook);
+    triangles.push([-0.2, side * 0.02, 0, 0], [-1.3, side * 0.2, 0, 0], tail);
+  }
+  return new Float32Array(triangles.flat());
+})();
+const BIRD_VERTICES = BIRD.length / 4;
+
+const FLOCK_GLSL = `
+precision highp float;
+layout(location = 1) in vec3 position;
+layout(location = 2) in vec3 velocity;
+layout(location = 3) in float roll;
+layout(location = 4) in vec3 character; // size, wing phase, wing speed
+
+uniform vec2 toScreen;    // painting widths and heights per unit
+uniform float crop;       // the top part of the painting that isn't visible
+uniform float behind;     // seconds until this position is reached
+uniform float birdSize;
+uniform vec2 pan;
+
+vec2 project(vec3 world, float depth) {
+  return vec2(
+    .5 + world.x * depth * toScreen.x,
+    ${WATERLINE} - (world.y - ${EYE_LEVEL}.) * depth * toScreen.y) - pan * 1.5 * depth;
+}
+
+vec4 onScreen(vec2 at) {
+  return vec4(at.x * 2. - 1., 1. - (at.y - crop) / (1. - crop) * 2., 0., 1.);
+}
+
+// far birds dissolve in the haze
+float inkOf(vec3 world) {
+  return mix(1., .42, smoothstep(780., 1250., world.z)) * mix(.82, 1., fract(character.y));
+}
+`;
+
+const BIRDS_VERTEX = `#version 300 es
+${FLOCK_GLSL}
+layout(location = 0) in vec4 point; // see BIRD
+uniform float seconds;
+uniform vec2 paperScale;
+out vec2 onPaper;
+out float strength;
+
+void main() {
+  vec3 forward = normalize(velocity);
+  vec3 right = normalize(cross(vec3(0., 1., 0.), forward));
+  vec3 up = cross(forward, right);
+  vec3 rolledRight = right * cos(roll) - up * sin(roll);
+  vec3 rolledUp = up * cos(roll) + right * sin(roll);
+
+  // a few beats, then a short glide
+  float cycle = seconds * character.z + character.y;
+  float beating = smoothstep(-.75, -.25, sin(cycle * .13 + character.y * 7.));
+  float wing = mix(.25, sin(cycle), beating);
+  float narrow = 1. - .22 * point.w * (1. - abs(wing)) * (1. - beating);
+
+  vec3 world = position - velocity * behind + birdSize * character.x * (
+    forward * (point.x + point.w * wing * .3) +
+    rolledRight * point.y * narrow +
+    rolledUp * (point.z + point.w * wing * .95 + abs(point.y) * .12));
+
+  vec2 at = project(world, ${DISTANCE}. / world.z);
+  onPaper = at * paperScale;
+  strength = inkOf(world);
+  gl_Position = onScreen(at);
+}`;
+
+// Blended by multiplying, like ink on top of dry paint.
+const BIRDS_FRAGMENT = `#version 300 es
+precision mediump float;
+uniform sampler2D paper;
+in vec2 onPaper;
+in float strength;
+out vec4 color;
+void main() {
+  float ink = min(1., strength * (.48 + texture(paper, onPaper).r * .6));
+  color = vec4(mix(vec3(1.), vec3(.52, .47, .60), ink), 1.);
+}`;
+
+// Every bird also leaves two soft dabs: a wash around itself (red), and its
+// reflection (green), which is drawn out more the closer it is to the viewer.
+const DABS_VERTEX = `#version 300 es
+${FLOCK_GLSL}
+uniform highp float mirrored;
+uniform float top; // how high the birds fly
+out vec2 dab;
+out float strength;
+
+void main() {
+  dab = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;
+  vec3 world = position - velocity * behind;
+  float depth = ${DISTANCE}. / world.z;
+  vec2 size = vec2(20.);
+  strength = inkOf(world) * 24.; // the same amount of ink, over a larger area
+  if (mirrored > .5) {
+    float height = max(0., world.y);
+    size = vec2(9. + height * depth * .03, 8. + height * depth * .08);
+    strength *= .14 * smoothstep(top * .95, top * .15, height);
+    world.y *= -.62;
+  }
+  strength /= size.x * size.y;
+  gl_Position = onScreen(project(world, depth) + dab * size * toScreen);
+}`;
+
+const DABS_FRAGMENT = `#version 300 es
+precision mediump float;
+uniform highp float mirrored;
+in vec2 dab;
+in float strength;
+out vec4 color;
+void main() {
+  float amount = max(0., 1. - dot(dab, dab));
+  color = vec4(1. - mirrored, mirrored, 0., 0.) * amount * amount * strength;
+}`;
+
+// Sunlight in red, the shade of clouds in green, mist in blue
+const LIGHT_FRAGMENT = `#version 300 es
+${PAINTING_GLSL}
+void main() {
+  vec2 at = onPainting();
+  vec2 square = vec2(at.x * ratio, at.y);
+  float across = dot(square, vec2(.62, .78)); // the light falls in from the upper left
+  float beams = texture(clouds, vec2(across * .42 - seconds * .0022, seconds * .0011)).r * .65
+    + texture(clouds, vec2(across * 1.1 + seconds * .0031, .4)).g * .35;
+  float sun = smoothstep(.47, .72, beams) * smoothstep(1.25, .1, distance(square, vec2(.1, .15)));
+  float shade = smoothstep(.5, .75, texture(clouds, square * vec2(.36, .5) + vec2(-seconds * .0038, 0.)).b);
+  result = vec4(sun, shade, mistOver(at), 1.);
+}`;
+
+// In the mask, blue is where there is paint. Below the painted edge there is only paper.
+const MORNING_FRAGMENT = `#version 300 es
+${SCENE_GLSL}
+uniform sampler2D dabs; // see DABS_VERTEX
+
+void main() {
+  vec2 at = onPainting();
+  vec2 near = at + pan;
+  vec2 bumps = paperBumps(at);
+  vec3 masks = texture(mask, near).rgb;
+  vec3 lit = texture(light, onLayer(at)).rgb * masks.b;
+  vec3 color = texture(painting, near).rgb;
+
+  if (masks.r > 0.) {
+    color = mix(color, addGrain(texture(skyNow, onLayer(at + pan * SKY_PAN)).rgb, bumps), masks.r);
+  }
+
+  if (masks.g > 0.) {
+    Lake lake = lakeAt(at);
+    vec2 ripple = waterRipple(lake);
+    vec3 surface = waterAt(near + ripple);
+
+    // reflections of the birds, broken up by the water
+    float bands = noiseOn(lake, vec2(.55, 2.1), vec2(-.008, .030)).g;
+    float shift = noiseOn(lake, vec2(.10, 1.1), vec2(.005, -.019)).r - .5;
+    float mirrored = texture(dabs, onLayer(at + vec2(shift * (.004 + lake.below * .16) / ratio, ripple.y * 1.5))).g;
+    mirrored = 1. - exp(-mirrored * 3.1);
+    mirrored *= mix(1., smoothstep(.68, .38, bands), .3 + lake.below * 2.2);
+    surface *= mix(vec3(1.), vec3(.60, .55, .66), mirrored);
+
+    // the odd glint where a ripple catches the sun
+    float bright = smoothstep(.70, .90, dot(surface, vec3(.3, .59, .11)));
+    surface = mix(surface, vec3(1., .985, .95), waterGlints(lake, bumps) * bright * (.8 - lake.below * 2.));
+    color = mix(color, surface, masks.g);
+  }
+
+  color = 1. - (1. - color) * (1. - vec3(1., .86, .6) * lit.r * .17);
+  color *= 1. - vec3(.075, .07, .04) * lit.g * (1. - masks.r * .8);
+  color = mix(color, vec3(.985, .945, .885), lit.b * .5);
+
+  // a soft wash around the flock, as if it were painted wet
+  float wash = texture(dabs, onLayer(at)).r;
+  color *= mix(vec3(1.), vec3(.74, .71, .80), smoothstep(0., 1.5, wash) * .55);
+
+  result = vec4(color, 1.);
+}`;
+
+const TAU = Math.PI * 2;
+const pause = () => new Promise((resolve) => setTimeout(resolve));
+
+export async function createMorning(gl, { isTall, images, birdCount }) {
+  const { canvas } = gl;
+  const layout = isTall ? PAINTINGS.tall : PAINTINGS.wide;
+  const { ratio, grain } = layout;
+  const total = birdCount ?? layout.birds;
+  const half = layout.unitsPerHeight * ratio / 2;
+  const top = layout.unitsPerHeight * 0.44;
+
+  const programs = {
+    birds: createProgram(gl, BIRDS_VERTEX, BIRDS_FRAGMENT),
+    dabs: createProgram(gl, DABS_VERTEX, DABS_FRAGMENT),
+    sky: createProgram(gl, null, SKY_FRAGMENT),
+    light: createProgram(gl, null, LIGHT_FRAGMENT),
+    scene: createProgram(gl, null, MORNING_FRAGMENT),
+  };
+  const { clouds, paper } = await createNoise(gl);
+  await Promise.all(Object.values(programs).map((program) => program.ready()));
+  const [painting, sky, water, mask] = images.map((image) => createTexture(gl, image));
+  const dabs = createLayer(gl);
+  const skyNow = createLayer(gl);
+  const light = createLayer(gl);
+
+  // Gives the flock time to find its shape, a little at a time so the page stays responsive
+  const flock = createMurmuration({ birds: total, half, top, isTall });
+  for (let i = 0; i < WARM_UP_STEPS; i++) {
+    flock.step();
+    if (i % 3 === 2) await pause();
+  }
+
+  const shape = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, shape);
+  gl.bufferData(gl.ARRAY_BUFFER, BIRD, gl.STATIC_DRAW);
+  const characters = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, characters);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Array.from({ length: total }, () => [
+    0.72 + Math.random() ** 2 * 0.6,
+    Math.random() * TAU,
+    11 + Math.random() * 4,
+  ]).flat()), gl.STATIC_DRAW);
+
+  // The graphics card may still be reading the last positions, so three buffers take turns
+  const turns = Array.from({ length: 3 }, () => {
+    const birds = gl.createVertexArray();
+    const positions = gl.createBuffer();
+    gl.bindVertexArray(birds);
+    describeBuffer(gl, shape, 0, [4]);
+    describeBuffer(gl, positions, 1, [3, 3, 1], true);
+    gl.bufferData(gl.ARRAY_BUFFER, flock.state, gl.DYNAMIC_DRAW);
+    describeBuffer(gl, characters, 4, [3], true);
+    gl.bindVertexArray(null);
+    return { birds, positions };
+  });
+  let turn = 0;
+
+  let width, height, crop;
+  let seconds = 0;
+  let unspent = 0; // seconds that have passed, but not in the simulation yet
+  let frames = 0;
+  let pan = [0, 0];
+
+  // From CSS pixels on the canvas to the units of the flock.
+  const toFlock = (point) => ({
+    x: (point.x / width - 0.5) * half * 2,
+    y: (WATERLINE - crop - point.y / height * (1 - crop)) * layout.unitsPerHeight + EYE_LEVEL,
+  });
+
+  return {
+    resize(sharpness) {
+      width = canvas.offsetWidth;
+      height = canvas.offsetHeight;
+      crop = 1 - height / (width / ratio);
+      this.setSharpness(sharpness);
+    },
+    setSharpness(sharpness) {
+      canvas.width = Math.round(width * sharpness);
+      canvas.height = Math.round(height * sharpness);
+      skyNow.resize(canvas.width / 2, canvas.height / 2);
+      const small = Math.min(1, (isTall ? 260 : 640) / canvas.width);
+      dabs.resize(canvas.width * small, canvas.height * small);
+      light.resize(canvas.width * small / 2, canvas.height * small / 2);
+      frames = 0;
+    },
+    step(ms) {
+      seconds += ms / 1000;
+      unspent = Math.min(unspent + ms / 1000, STEP_SECONDS * 3);
+      let moved = false;
+      while (unspent >= STEP_SECONDS) {
+        flock.step();
+        unspent -= STEP_SECONDS;
+        moved = true;
+      }
+      if (moved) {
+        turn = (turn + 1) % turns.length;
+        gl.bindBuffer(gl.ARRAY_BUFFER, turns[turn].positions);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, flock.state, 0, flock.count * FLOATS_PER_BIRD);
+      }
+    },
+    draw() {
+      const view = { clouds, paper, crop, pan, seconds, ratio, grain, waterline: WATERLINE };
+      const birds = {
+        ...view, top,
+        toScreen: [1 / (half * 2), 1 / layout.unitsPerHeight],
+        behind: STEP_SECONDS - unspent,
+        birdSize: layout.birdSize,
+        paperScale: [grain, grain / ratio],
+      };
+
+      // Clouds and light are so slow that nobody can tell they skip frames
+      if (frames === 0 || frames % 4 === 1) {
+        skyNow.draw(() => {
+          programs.sky.use({ ...view, sky, calmTop: [-1, 0] });
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        });
+      }
+      if (frames === 0 || frames % 4 === 3) {
+        light.draw(() => {
+          programs.light.use(view);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        });
+      }
+      frames++;
+
+      gl.bindVertexArray(turns[turn].birds);
+      gl.enable(gl.BLEND);
+      dabs.draw(() => {
+        gl.blendFunc(gl.ONE, gl.ONE);
+        for (const mirrored of [0, 1]) {
+          programs.dabs.use({ ...birds, mirrored });
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, flock.count);
+        }
+      });
+
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.disable(gl.BLEND);
+      programs.scene.use({
+        ...view, painting, water, mask, waterTop: WATER_TOP,
+        detail: Math.max(0, Math.log2(layout.imageWidth / canvas.width)),
+        pixels: canvas.width / ratio,
+        skyNow: skyNow.texture, light: light.texture, dabs: dabs.texture,
+      });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      programs.birds.use(birds);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, BIRD_VERTICES, flock.count);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+    },
+    setPan(x, y) {
+      pan = [x, y];
+    },
+    setPointer(point) {
+      flock.setPointer(point && toFlock(point));
+    },
+    // Startles the birds nearest to a point on the canvas.
+    touch(point) {
+      flock.startleAt(toFlock(point));
+    },
+    thin: flock.thin,
+  };
+}

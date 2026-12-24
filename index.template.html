@@ -8,8 +8,12 @@
   <title>Alessandro Cifani</title>
   <link rel="preload" href="/fonts/literata.woff2" as="font" type="font/woff2" crossorigin />
   <script type="module" src="/js/main.js"></script>
-  <link rel="modulepreload" href="/js/flock.js" />
-  <link rel="modulepreload" href="/js/night-sky.js" />
+  <link rel="modulepreload" href="/js/webgl.js" />
+  <link rel="modulepreload" href="/js/painting.glsl.js" />
+  <link rel="modulepreload" href="/js/morning.js" />
+  <link rel="modulepreload" href="/js/murmuration.js" />
+  <link rel="modulepreload" href="/js/night.js" />
+  <link rel="modulepreload" href="/js/life.js" />
   <script type="application/ld+json">
     {
       "@context": "http://schema.org",
@@ -76,6 +80,7 @@
       color: inherit;
       text-decoration-thickness: 1px;
       text-underline-offset: 5px;
+      transition: text-decoration-thickness 0.25s ease-out;
     }
 
     a:hover {
@@ -110,18 +115,19 @@
       object-position: bottom;
     }
 
-    /* Lets a finger scroll the page and still move the birds. */
+    /* The still image shows until js/main.js has the moving painting ready on top of it. */
     .painting canvas {
-      touch-action: pan-y;
+      opacity: 0;
+      transition: opacity 1.6s ease-out;
+      touch-action: pan-y; /* lets a finger scroll the page and still move the birds */
+    }
+
+    .painting canvas.ready {
+      opacity: 1;
     }
 
     .morning {
       aspect-ratio: 2560 / 1250;
-    }
-
-    /* The birds only need the sky. */
-    .morning canvas {
-      height: 62%;
     }
 
     .night {
@@ -292,7 +298,7 @@
       <source media="(max-width: 760px)" srcset="/img/morning-tall.webp" />
       <img src="/img/morning-wide.webp" fetchpriority="high" alt="Watercolor of a mountain lake on a hazy morning, with a flock of birds in the sky" />
     </picture>
-    <canvas id="flock" aria-hidden="true"></canvas>
+    <canvas id="morning" aria-hidden="true"></canvas>
   </header>
 
   <main>
@@ -340,8 +346,7 @@
         <source media="(max-width: 760px)" srcset="/img/night-tall.webp" />
         <img src="/img/night-wide.webp" loading="lazy" alt="Watercolor of the same lake at night. Two people and a cat sit on the shore, looking at the stars" />
       </picture>
-      <canvas id="faint-stars" aria-hidden="true"></canvas>
-      <canvas id="stars" aria-hidden="true"></canvas>
+      <canvas id="night" aria-hidden="true"></canvas>
     </div>
     <div class="contact">
       <div>
