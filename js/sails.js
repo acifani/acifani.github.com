@@ -94,7 +94,7 @@ void main() {
   color = (boat + color * (1. - boat.a)) * clear;
 }`;
 
-export function createSails(gl, { isTall, picture, cape }) {
+export function createSails(gl, { isTall, cape }) {
   const program = createProgram(gl, SAILS_VERTEX, SAILS_FRAGMENT);
   const boats = isTall ? BOATS.tall : BOATS.wide;
   const all = gl.createVertexArray();
@@ -109,7 +109,7 @@ export function createSails(gl, { isTall, picture, cape }) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindVertexArray(all);
-      program.use({ ...view, sails: picture, cape });
+      program.use({ ...view, cape });
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, boats.length);
       gl.bindVertexArray(null);
       gl.disable(gl.BLEND);

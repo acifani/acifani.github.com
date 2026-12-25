@@ -253,7 +253,7 @@ export async function createNight(gl, { isTall, images, sea }) {
   const surf = surfOf({ sea, time: 'night', isTall });
   const { clouds, paper } = await createNoise(gl);
   await Promise.all([...Object.values(programs), strokes].map((program) => program.ready()));
-  const [painting, mask] = images.map((image) => createTexture(gl, image));
+  const [painting, mask] = (await images).map((image) => createTexture(gl, image));
   const skyNow = createLayer(gl);
   const starsNow = createLayer(gl, { blurs: true });
   const light = createLayer(gl);

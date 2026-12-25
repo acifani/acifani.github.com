@@ -16,6 +16,7 @@ const PAINTINGS = {
 };
 const EYE_LEVEL = 16; // height of the viewer above the sea
 const WARM_UP_STEPS = 90;
+const LONGEST_WORK_MS = 8; // before the page gets a turn
 
 // One bird, seen from above: how far along its body, how far across, how far
 // up, and how much the point moves with the wing beat. Lengths are in bird lengths.
@@ -233,21 +234,25 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
   };
   const strokes = createStrokes(gl, { sea, time: 'morning' });
   const surf = surfOf({ sea, time: 'morning', isTall });
-  const { clouds, paper } = await createNoise(gl);
-  await Promise.all([...Object.values(programs), strokes].map((program) => program.ready()));
-  const [painting, mask, boats] = images.map((image) => createTexture(gl, image));
-  const sails = createSails(gl, { isTall, picture: boats, cape: sea.cape });
-  await sails.ready();
-  const dabs = createLayer(gl);
-  const skyNow = createLayer(gl);
-  const light = createLayer(gl);
+  const sails = createSails(gl, { isTall, cape: sea.cape });
+  const noise = createNoise(gl);
 
   // Gives the flock time to find its shape, a little at a time so the page stays responsive
   const flock = createMurmuration({ birds: total, half, top, isTall });
+  let resumedAt = performance.now();
   for (let i = 0; i < WARM_UP_STEPS; i++) {
     flock.step();
-    if (i % 3 === 2) await pause();
+    if (performance.now() - resumedAt < LONGEST_WORK_MS) continue;
+    await pause();
+    resumedAt = performance.now();
   }
+
+  const { clouds, paper } = await noise;
+  await Promise.all([...Object.values(programs), strokes, sails].map((program) => program.ready()));
+  const [painting, mask, boats] = (await images).map((image) => createTexture(gl, image));
+  const dabs = createLayer(gl);
+  const skyNow = createLayer(gl);
+  const light = createLayer(gl);
 
   const birdShape = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, birdShape);
@@ -362,7 +367,7 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
       });
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       strokes.draw(view);
-      sails.draw(view);
+      sails.draw({ ...view, sails: boats });
 
       gl.bindVertexArray(turns[turn].birds);
       gl.enable(gl.BLEND);
