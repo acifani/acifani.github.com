@@ -1,4 +1,4 @@
-// A murmuration of starlings over the lake, in three dimensions.
+// A murmuration of starlings over the sea, in three dimensions.
 //
 // Every bird steers by its seven nearest neighbours: stay near them, fly the
 // way they fly, don't touch. The flock as a whole follows a slow, winding
@@ -9,7 +9,7 @@
 // copy it, then theirs, and because a bird on its side shows its wings, a
 // dark wave rolls through the flock.
 //
-// The lake is the plane y = 0, y points up and z away from the viewer. The unit is
+// The sea is the plane y = 0, y points up and z away from the viewer. The unit is
 // one CSS pixel on a page 1280 wide, for something DISTANCE away.
 
 export const DISTANCE = 900;
