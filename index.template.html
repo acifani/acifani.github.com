@@ -93,7 +93,7 @@
     }
 
     p a,
-    .intro a {
+    dd a {
       display: inline;
     }
 
@@ -164,8 +164,16 @@
       text-wrap: pretty;
     }
 
-    .intro dt {
+    .intro dt,
+    h2 {
+      margin: 0;
       color: var(--blue-ink);
+      font: inherit;
+    }
+
+    p.intro {
+      margin: 28px 0 0;
+      text-wrap: pretty;
     }
 
     .projects,
@@ -174,7 +182,7 @@
     }
 
     .projects {
-      margin: 48px 0 0;
+      margin: 2px 0 0;
     }
 
     .projects div {
@@ -189,13 +197,13 @@
       margin: 0;
     }
 
-    .projects a,
+    .projects dt a,
     .contact a {
       padding: 3px 0;
     }
 
     .more {
-      margin: 36px 0 0;
+      margin: 20px 0 0;
     }
 
     .handwritten {
@@ -286,7 +294,7 @@
         padding: 12px 0;
       }
 
-      .projects a,
+      .projects dt a,
       .contact a {
         padding: 8px 0;
       }
@@ -317,10 +325,9 @@
           <dt>Now</dt>
           <dd>Engineering manager at TeamSystem. I look after the engineering of software for gyms, hotels, restaurants, shops, condominiums and associations.</dd>
           <dt>Before</dt>
-          <dd>Subito, the Italian classifieds site, part of Adevinta. I started there as a software engineer, became a staff engineer, then an engineering manager. Along the way I gave <a href="https://youtu.be/yzrx2vUVfN4">a talk</a> about one of the ways we made our developers’ days easier.</dd>
-          <dt>Outside work</dt>
-          <dd>I still make things. Some turned out to be useful to other people, and one is a bottle holder. Otherwise it’s Formula 1, football, 3D printing, books and a cat.</dd>
+          <dd>Engineering manager at Subito, part of Adevinta. Millions of people in Italy use it to buy and sell things second-hand.</dd>
         </dl>
+        <h2>Side projects</h2>
       </div>
 
       <dl class="projects">
@@ -330,7 +337,7 @@
         </div>
         <div>
           <dt><a href="https://costietf.it">costietf.it</a></dt>
-          <dd>Estimates what it costs to buy ETFs with different brokers, for people investing from Italy.</dd>
+          <dd>Estimates what it costs to buy ETFs with different brokers, for people investing from Italy. Mr. RIP, an Italian finance YouTuber, featured it in <a href="https://youtu.be/fTF3Ifj6Q9s">a video</a>.</dd>
         </div>
         <div>
           <dt><a href="https://github.com/acifani/formula1-go">formula1-go</a>, <a href="https://github.com/acifani/soccer-go">soccer-go</a></dt>
@@ -342,13 +349,14 @@
         </div>
         <div>
           <dt><a href="https://alessandrocifani.com/vita/">vita</a></dt>
-          <dd>Conway’s Game of Life. It also runs on an electronic badge from the TinyGo project.
+          <dd>Conway’s Game of Life. It’s used in <a href="https://github.com/deadprogram/cloudlife">Cloudlife</a> and on an electronic badge from the TinyGo project, and Ron Evans showed it in <a href="https://youtu.be/GkS7iLYcRsM">his closing keynote at GoLab 2024</a>.
             <span class="handwritten">the stars below follow its rules</span>
           </dd>
         </div>
       </dl>
 
-      <p class="more">The rest is on <a href="https://github.com/acifani">GitHub</a>.</p>
+      <p class="more">There’s also a talk I gave at reactjsday 2022, <a href="https://youtu.be/yzrx2vUVfN4">Subito’s journey to a scalable monorepo</a>. The rest is on <a href="https://github.com/acifani">GitHub</a>.</p>
+      <p class="intro">Otherwise I’m probably reading, or petting the cat.</p>
     </div>
   </main>
 
