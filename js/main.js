@@ -1,5 +1,6 @@
 import { createMorning } from './morning.js';
 import { createNight } from './night.js';
+import { SEA } from './sea.js';
 import { loadImage } from './webgl.js';
 
 // Sharpness is the number of canvas pixels per CSS pixel. The paintings are soft,
@@ -45,14 +46,16 @@ async function start(painting) {
   const isTall = phone.matches;
   const gl = canvas.getContext('webgl2', { alpha: false, antialias, depth: false, powerPreference: 'low-power' });
   if (!gl) return;
-  // The browser chose between AVIF and WebP for the still picture at the top, so follow that. Masks are always WebP.
+  // The browser chose between AVIF and WebP for the still picture at the top, so follow that. Masks and boats are always WebP, their edges have to be exact.
   // Its address also has the version of the pictures, see version.mjs.
   const still = document.querySelector('.painting img');
   const { pathname, search: version } = new URL(still.currentSrc || still.src);
   const format = pathname.endsWith('.avif') ? 'avif' : 'webp';
-  const path = `/img/${name}-${isTall ? 'tall' : 'wide'}`;
-  const images = await Promise.all([`.${format}`, `-sky.${format}`, `-water.${format}`, '-mask.webp'].map((file) => loadImage(path + file + version)));
-  const scene = await create(gl, { isTall, images });
+  const shape = `${name}-${isTall ? 'tall' : 'wide'}`;
+  const files = [`${shape}.${format}`, `${shape}-mask.webp`];
+  if (name === 'morning') files.push('boats.webp');
+  const images = await Promise.all(files.map((file) => loadImage(`/img/${file}${version}`)));
+  const scene = await create(gl, { isTall, images, sea: SEA[shape] });
   for (const image of images) image.close();
   if (painting.canvas !== canvas) return; // it was replaced in the meantime
 

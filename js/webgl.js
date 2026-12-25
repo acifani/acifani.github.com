@@ -34,7 +34,7 @@ export function createProgram(gl, vertex, fragment) {
       }
       for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
         const { name, type } = gl.getActiveUniform(program, i);
-        uniforms[name] = { type, location: gl.getUniformLocation(program, name) };
+        uniforms[name.replace('[0]', '')] = { type, location: gl.getUniformLocation(program, name) };
       }
     },
     // Textures are passed as uniforms too, and get their unit here.
@@ -48,7 +48,7 @@ export function createProgram(gl, vertex, fragment) {
           gl.activeTexture(gl.TEXTURE0 + unit);
           gl.bindTexture(gl.TEXTURE_2D, value);
           gl.uniform1i(location, unit++);
-        } else if (type === gl.FLOAT) gl.uniform1f(location, value);
+        } else if (type === gl.FLOAT) value.length ? gl.uniform1fv(location, value) : gl.uniform1f(location, value);
         else if (type === gl.FLOAT_VEC2) gl.uniform2fv(location, value);
         else if (type === gl.FLOAT_VEC4) gl.uniform4fv(location, value);
       }

@@ -1,17 +1,17 @@
-// The night lake. The bright stars play Conway's Game of Life, and their light
-// falls on the water and the mountains. Now and then a shooting star comes
+// The night at the sea. The bright stars play Conway's Game of Life, and their
+// light falls on the water and the mountain. Now and then a shooting star comes
 // down, and new life starts where it goes out. Drawn over the still painting,
 // which stays as the fallback.
 
 import { GLIDER, R_PENTOMINO, createLife } from './life.js';
-import { PAINTING_GLSL, SCENE_GLSL, SKY_FRAGMENT } from './painting.glsl.js';
+import { PAINTING_GLSL, SCENE_GLSL, SKY_FRAGMENT, SURF_GLSL } from './painting.glsl.js';
+import { createStrokes, surfOf } from './strokes.js';
 import { createLayer, createNoise, createProgram, createTexture, describeBuffer } from './webgl.js';
 
 const PAINTINGS = {
-  wide: { ratio: 2560 / 1700, grain: 2560 / 256, waterline: 0.68, columns: 92, faint: 700, starSize: 3.4, softAt: 640, imageWidth: 2560 },
-  tall: { ratio: 1100 / 1870, grain: 1100 / 256, waterline: 0.665, columns: 36, faint: 300, starSize: 3.2, softAt: 260, imageWidth: 1100 },
+  wide: { ratio: 2560 / 1700, grain: 2560 / 256, columns: 92, faint: 700, starSize: 3.4, softAt: 640, imageWidth: 2560 },
+  tall: { ratio: 1100 / 1870, grain: 1100 / 256, columns: 36, faint: 300, starSize: 3.2, softAt: 260, imageWidth: 1100 },
 };
-const WATER_TOP = 0.64; // where the water image starts
 const SKY_TOP = 0.19;
 const SKY_BOTTOM = 0.62;
 const GENERATION_SECONDS = 1.15;
@@ -132,21 +132,21 @@ vec4 starsAt(vec2 at, float blur) {
 }
 `;
 
-// Starlight on the mountains and the shore, and mist in alpha
+// Starlight on the mountain and the shore
 const LIGHT_FRAGMENT = `#version 300 es
 ${PAINTING_GLSL}
 ${STARS_AT_GLSL}
 void main() {
   vec3 around = starsAt(vec2(uv.x, uv.y - .10), 5.2).rgb * .6 + starsAt(vec2(uv.x, uv.y - .2), 6.2).rgb * .4;
-  result = vec4(around, mistOver(uv));
+  result = vec4(around, 1.);
 }`;
 
-// The stars in the lake, drawn out towards the viewer. Their glow is in alpha.
+// The stars in the water, drawn out towards the viewer. Their glow is in alpha.
 const MIRROR_FRAGMENT = `#version 300 es
 ${PAINTING_GLSL}
 ${STARS_AT_GLSL}
 uniform sampler2D mask;
-const float SQUASH = .55; // the lake shows more sky than a mirror would
+const float SQUASH = .55; // the sea shows more sky than a mirror would
 
 void main() {
   float below = max(0., uv.y - waterline + .012);
@@ -161,9 +161,13 @@ void main() {
   result = vec4(shine * .30, glow * .28);
 }`;
 
-// In the mask, blue is the hill in front with the two people.
+// In the mask, blue is 0 where the boat, the two people and the cat are.
 const NIGHT_FRAGMENT = `#version 300 es
 ${SCENE_GLSL}
+${SURF_GLSL}
+uniform vec4 couple;   // where they sit, their size, and how much a shooting star lights them up
+uniform vec2 landing;  // where it went out
+uniform vec4 tail;     // of the cat: where it starts, and its size
 uniform sampler2D stars;
 uniform sampler2D mirror; // see MIRROR_FRAGMENT
 
@@ -172,15 +176,15 @@ void main() {
   vec2 near = at + pan;
   vec2 bumps = paperBumps(at);
 
-  // the grass along the edge of the hill moves in the wind
-  float hill = textureLod(mask, near, 3.).b;
-  float gust = texture(clouds, vec2(at.x * ratio * .5 - seconds * .035, seconds * .012)).r - .5;
-  float flutter = texture(clouds, vec2(at.x * ratio * 3. - seconds * .06, seconds * .05)).g - .5;
-  near.x += (gust * 1.6 + flutter * .6) * .0035 / ratio * smoothstep(.1, .5, hill) * smoothstep(.95, .6, hill);
+  // now and then the cat moves the end of its tail
+  vec2 onTail = (near - tail.xy) * vec2(ratio, 1.) / tail.z;
+  float far = clamp(-onTail.x / .75, 0., 1.2);
+  float swing = sin(seconds * 2.6) * smoothstep(.1, .8, sin(seconds * .43) + sin(seconds * .29));
+  near.y += swing * far * far * .22 * tail.z * smoothstep(-1.15, -.85, onTail.x) * smoothstep(.75, .45, abs(onTail.y));
 
   vec3 masks = texture(mask, near).rgb;
-  vec4 lit = texture(light, onLayer(at));
-  vec3 color = texture(painting, near).rgb;
+  vec3 lit = texture(light, onLayer(at)).rgb;
+  vec3 color = texture(painting, near).rgb * (1. - vec3(.048, .051, .060) * (1. - masks.r)); // a little darker than painted, for the stars
 
   if (masks.r > 0.) {
     // the dusk, still wet and slowly running
@@ -189,23 +193,33 @@ void main() {
   }
 
   if (masks.g > 0.) {
-    Lake lake = lakeAt(at);
-    vec2 ripple = waterRipple(lake);
+    Sea sea = seaAt(at);
+    vec2 ripple = waterRipple(sea);
+    ripple *= smoothstep(.6, 1., textureLod(mask, near, 3.).g);
     vec3 surface = waterAt(near + ripple);
 
     // the light of the stars on the water, broken up by the ripples
-    float bands = noiseOn(lake, vec2(.8, 2.6), vec2(-.010, .040)).g;
-    float shift = noiseOn(lake, vec2(.10, 1.3), vec2(.005, -.023)).r - .5;
-    vec4 shine = texture(mirror, onLayer(at + vec2((shift * (.004 + lake.below * .34) + ripple.x) / ratio, ripple.y * 1.3)));
-    float broken = mix(1., smoothstep(.36, .66, bands) * 1.6, .35 + lake.below * 2.);
+    float bands = noiseOn(sea, vec2(.8, 2.6), vec2(-.010, .040)).g;
+    float shift = noiseOn(sea, vec2(.10, 1.3), vec2(.005, -.023)).r - .5;
+    vec4 shine = texture(mirror, onLayer(at + vec2((shift * (.004 + sea.below * .34) + ripple.x) / ratio, ripple.y * 1.3)));
+    float broken = mix(1., smoothstep(.36, .66, bands) * 1.6, .35 + sea.below * 2.);
     surface = 1. - (1. - surface) * (1. - min((shine.rgb * broken + shine.a) * vec3(1., .87, .68), .8));
     float dusk = smoothstep(.40, .62, dot(surface, vec3(.3, .59, .11)));
-    surface = mix(surface, vec3(1., .90, .80), waterGlints(lake, bumps) * dusk * .55);
+    surface = mix(surface, vec3(1., .90, .80), waterGlints(sea, bumps) * dusk * .55);
     color = mix(color, surface, masks.g);
   }
+  if (at.y > waterline) color = mix(color, paintSurf(color, near, bumps), (1. - masks.r) * smoothstep(1., .93, at.y) * masks.b);
 
-  color += color * lit.rgb * (1. - masks.r) * (1. - masks.g) * 1.5;
-  color = mix(color, vec3(.80, .66, .72) + lit.rgb * .5, lit.a * (1. - masks.b) * .34);
+  color += color * lit * (1. - masks.r) * (1. - masks.g) * 1.5;
+  // for a moment the two of them catch the light of a shooting star, most of all on the side that faces it
+  if (couple.w > 0.) {
+    vec2 aside = (near - couple.xy) * vec2(ratio, 1.) / (couple.z * 4.2);
+    vec2 toStar = normalize((landing - couple.xy) * vec2(ratio, 1.)) * vec2(1. / ratio, 1.);
+    float figure = (1. - masks.b) * (1. - masks.r);
+    float side = clamp(texture(mask, near + toStar * couple.z * .16).b - masks.b, 0., 1.);
+    float gleam = couple.w * exp(-dot(aside, aside));
+    color += gleam * (figure * color * .32 + side * vec3(.36, .32, .25) + (1. - figure) * (1. - masks.g) * (1. - masks.r) * color * .20);
+  }
 
   if (masks.r > 0.) {
     vec4 star = textureLod(stars, onLayer(at + pan * SKY_PAN), 0.) * masks.r;
@@ -217,10 +231,11 @@ void main() {
 const random = (from, to) => from + Math.random() * (to - from);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-export async function createNight(gl, { isTall, images }) {
+export async function createNight(gl, { isTall, images, sea }) {
   const { canvas } = gl;
   const layout = isTall ? PAINTINGS.tall : PAINTINGS.wide;
   const { columns, ratio } = layout;
+  const waterline = sea.horizon;
   const cell = 1 / columns;
   const cellHeight = cell * ratio;
   const rows = Math.floor((SKY_BOTTOM - SKY_TOP) / cellHeight);
@@ -234,9 +249,11 @@ export async function createNight(gl, { isTall, images }) {
     mirror: createProgram(gl, null, MIRROR_FRAGMENT),
     scene: createProgram(gl, null, NIGHT_FRAGMENT),
   };
+  const strokes = createStrokes(gl, { sea, time: 'night' });
+  const surf = surfOf({ sea, time: 'night', isTall });
   const { clouds, paper } = await createNoise(gl);
-  await Promise.all(Object.values(programs).map((program) => program.ready()));
-  const [painting, sky, water, mask] = images.map((image) => createTexture(gl, image));
+  await Promise.all([...Object.values(programs), strokes].map((program) => program.ready()));
+  const [painting, mask] = images.map((image) => createTexture(gl, image));
   const skyNow = createLayer(gl);
   const starsNow = createLayer(gl, { blurs: true });
   const light = createLayer(gl);
@@ -278,6 +295,8 @@ export async function createNight(gl, { isTall, images }) {
   let pan = [0, 0];
   let shooting = null;
   let nextShooting = 6;
+  let landing = [0.7, 0.4];
+  let landedAt = -100;
 
   function updateStars({ isNewGeneration }) {
     for (let i = 0, at = 0; i < cells; i++, at += FLOATS_PER_STAR) {
@@ -375,6 +394,8 @@ export async function createNight(gl, { isTall, images }) {
       }
       if (shooting && !shooting.hasLanded && seconds > shooting.startedAt + shooting.lasts * 0.8) {
         shooting.hasLanded = true;
+        landing = shooting.path.slice(2);
+        landedAt = seconds;
         addStars(shooting.path[2], shooting.path[3]);
       }
       if (shooting && seconds > shooting.startedAt + shooting.lasts) shooting = null;
@@ -382,7 +403,8 @@ export async function createNight(gl, { isTall, images }) {
     },
     draw() {
       const view = {
-        clouds, paper, mask, seconds, pan, ratio, grain: layout.grain, waterline: layout.waterline, crop: 0,
+        clouds, paper, mask, seconds, pan, ratio, grain: layout.grain, waterline, crop: 0, painting,
+        sun: [0, 2, 0, 0.01],
         stars: starsNow.texture, softness: Math.log2(width * starPixels / layout.softAt),
       };
       const isFirst = frames++ === 0;
@@ -392,7 +414,7 @@ export async function createNight(gl, { isTall, images }) {
       // The dusk and the glow are so slow that nobody can tell they skip frames
       if (isFirst || frames % 4 === 1) {
         skyNow.draw(() => {
-          programs.sky.use({ ...view, sky, calmTop: [0.14, 0.34] });
+          programs.sky.use({ ...view, calmTop: [0.14, 0.34] });
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         });
       }
@@ -409,14 +431,17 @@ export async function createNight(gl, { isTall, images }) {
         });
       }
 
+      const sinceLanding = Math.max(0, seconds - landedAt);
       gl.viewport(0, 0, canvas.width, canvas.height);
       programs.scene.use({
-        ...view, painting, water, waterTop: WATER_TOP,
+        ...view, ...surf, tail: [...sea.tail, 0], landing,
+        couple: [...sea.couple, Math.min(1, sinceLanding * 3) * Math.exp(-sinceLanding / 1.1)],
         detail: Math.max(0, Math.log2(layout.imageWidth / canvas.width)),
         pixels: canvas.width / ratio,
         skyNow: skyNow.texture, light: light.texture, mirror: mirror.texture,
       });
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      strokes.draw(view);
     },
     setPan(x, y) {
       pan = [x, y];
