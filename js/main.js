@@ -45,8 +45,10 @@ async function start(painting) {
   const isTall = phone.matches;
   const gl = canvas.getContext('webgl2', { alpha: false, antialias, depth: false, powerPreference: 'low-power' });
   if (!gl) return;
+  // The browser chose between AVIF and WebP for the still picture at the top, so follow that. Masks are always WebP.
+  const format = document.querySelector('.painting img').currentSrc.includes('.avif') ? 'avif' : 'webp';
   const path = `/img/${name}-${isTall ? 'tall' : 'wide'}`;
-  const images = await Promise.all(['', '-sky', '-water', '-mask'].map((layer) => loadImage(`${path}${layer}.webp`)));
+  const images = await Promise.all([`.${format}`, `-sky.${format}`, `-water.${format}`, '-mask.webp'].map((file) => loadImage(path + file)));
   const scene = await create(gl, { isTall, images });
   for (const image of images) image.close();
   if (painting.canvas !== canvas) return; // it was replaced in the meantime

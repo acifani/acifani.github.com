@@ -7,13 +7,7 @@
   <meta name="description" content="Alessandro Cifani, engineering manager at TeamSystem. A few small projects, and how to get in touch." />
   <title>Alessandro Cifani</title>
   <link rel="preload" href="/fonts/literata.woff2" as="font" type="font/woff2" crossorigin />
-  <script type="module" src="/js/main.js"></script>
-  <link rel="modulepreload" href="/js/webgl.js" />
-  <link rel="modulepreload" href="/js/painting.glsl.js" />
-  <link rel="modulepreload" href="/js/morning.js" />
-  <link rel="modulepreload" href="/js/murmuration.js" />
-  <link rel="modulepreload" href="/js/night.js" />
-  <link rel="modulepreload" href="/js/life.js" />
+  <script type="module" src="/dist/main.js"></script>
   <script type="application/ld+json">
     {
       "@context": "http://schema.org",
@@ -310,7 +304,9 @@
 <body>
   <header class="painting morning">
     <picture>
+      <source media="(max-width: 760px)" type="image/avif" srcset="/img/morning-tall.avif" />
       <source media="(max-width: 760px)" srcset="/img/morning-tall.webp" />
+      <source type="image/avif" srcset="/img/morning-wide.avif" />
       <img src="/img/morning-wide.webp" fetchpriority="high" alt="Watercolor of a mountain lake on a hazy morning, with a flock of birds in the sky" />
     </picture>
     <canvas id="morning" aria-hidden="true"></canvas>
@@ -363,7 +359,9 @@
   <footer>
     <div class="painting night">
       <picture>
+        <source media="(max-width: 760px)" type="image/avif" srcset="/img/night-tall.avif" />
         <source media="(max-width: 760px)" srcset="/img/night-tall.webp" />
+        <source type="image/avif" srcset="/img/night-wide.avif" />
         <img src="/img/night-wide.webp" loading="lazy" alt="Watercolor of the same lake at night. Two people and a cat sit on the shore, looking at the stars" />
       </picture>
       <canvas id="night" aria-hidden="true"></canvas>

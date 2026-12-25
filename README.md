@@ -5,20 +5,26 @@ Personal website at https://alessandrocifani.com/
 A static page, served by GitHub Pages from `master`.
 
 - `index.template.html` has all the text and styles. Edit this one.
-- `index.html` is the minified page that visitors get. Don't edit it by hand: run `pnpm install` once, then `pnpm run build` after every change to the template, and commit both files.
+- `js/` has the scripts, starting from `js/main.js`.
+- `index.html` and `dist/main.js` are what visitors get: the minified page, and all the scripts in one minified file. Don't edit them by hand. Run `pnpm install` once, then `pnpm run build` after every change to the template or a script, and commit the results too.
+
+What the scripts do:
+
 - `js/main.js` starts the two moving paintings when they come into view, pauses them off screen, and draws them less sharply on a device that can't keep up.
 - `js/morning.js` is the lake at the top. Its flock of birds is simulated in `js/murmuration.js`.
 - `js/night.js` is the lake at the bottom. Its bright stars follow Conway's Game of Life, in `js/life.js`.
 - `js/webgl.js` and `js/painting.glsl.js` are what both paintings share: WebGL 2 helpers, and the clouds, water, mist and paper.
 
-Each painting exists twice in `img/`: wide, and tall for screens up to 760px. Each of those is four images:
+Each painting exists twice in `img/`: wide, and tall for screens up to 760px. Each of those is four images, listed here for the wide morning:
 
 | File | What it is |
 | --- | --- |
-| `morning-wide.webp` | The whole painting. Also what people see without WebGL 2 or scripts, and until the moving one is ready. |
-| `morning-wide-sky.webp` | Only the sky, so clouds can drift behind the mountains. |
-| `morning-wide-water.webp` | Only the lake, so ripples never pick up bits of the shore. It starts part of the way down, see `WATER_TOP`. |
-| `morning-wide-mask.webp` | Which parts are what. Red: sky, green: water, blue: paint rather than bare paper (morning), or the hill with the two people (night). |
+| `morning-wide` | The whole painting. Also what people see without WebGL 2 or scripts, and until the moving one is ready. |
+| `morning-wide-sky` | Only the sky, so clouds can drift behind the mountains. |
+| `morning-wide-water` | Only the lake, so ripples never pick up bits of the shore. It starts part of the way down, see `WATER_TOP`. |
+| `morning-wide-mask` | Which parts are what. Red: sky, green: water, blue: paint rather than bare paper (morning), or the hill with the two people (night). |
+
+The first three come as AVIF, and as WebP for browsers without AVIF. Both are made from the original render, not one from the other. The mask is only a WebP, and lossless, because its edges have to be exact.
 
 People who ask their device for less motion get a still picture.
 
