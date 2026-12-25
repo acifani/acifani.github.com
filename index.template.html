@@ -4,30 +4,67 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Alessandro Cifani, engineering manager at TeamSystem. A few small projects, and how to get in touch." />
-  <title>Alessandro Cifani</title>
+  <title>Alessandro Cifani, engineering manager</title>
+  <meta name="description" content="I manage engineers for a living and write software for fun. Engineering manager at TeamSystem, before that at Subito." />
+  <link rel="canonical" href="https://alessandrocifani.com/" />
+
+  <!-- What a shared link shows. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://alessandrocifani.com/" />
+  <meta property="og:site_name" content="Alessandro Cifani" />
+  <meta property="og:title" content="Alessandro Cifani, engineering manager" />
+  <meta property="og:description" content="I manage engineers for a living and write software for fun." />
+  <meta property="og:image" content="https://alessandrocifani.com/img/share.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Watercolor of a mountain lake in the morning, with a flock of birds in the sky" />
+  <meta name="twitter:card" content="summary_large_image" />
+
   <link rel="preload" href="/fonts/literata.woff2" as="font" type="font/woff2" crossorigin />
   <script type="module" src="/dist/main.js"></script>
+  <!-- What search engines read about the site and its owner: https://developers.google.com/search/docs/appearance/structured-data/profile-page -->
   <script type="application/ld+json">
     {
-      "@context": "http://schema.org",
-      "@type": "Person",
-      "name": "Alessandro Cifani",
-      "url": "https://alessandrocifani.com",
-      "email": "alessandro.cifani@gmail.com",
-      "jobTitle": "Engineering manager",
-      "worksFor": {
-        "@type": "Organization",
-        "name": "TeamSystem"
-      },
-      "alumniOf": "Università di Camerino",
-      "gender": "male",
-      "image": "https://www.gravatar.com/avatar/b74ceb43f57ee68b44ac1969fe5a38cc?s=500",
-      "sameAs": [
-        "https://www.facebook.com/alessandro.cifani",
-        "https://www.instagram.com/acifani_",
-        "https://www.linkedin.com/in/alessandrocifani",
-        "https://twitter.com/acifani_"
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://alessandrocifani.com/#website",
+          "name": "Alessandro Cifani",
+          "url": "https://alessandrocifani.com/",
+          "inLanguage": "en"
+        },
+        {
+          "@type": "ProfilePage",
+          "@id": "https://alessandrocifani.com/#page",
+          "url": "https://alessandrocifani.com/",
+          "isPartOf": { "@id": "https://alessandrocifani.com/#website" },
+          "mainEntity": {
+            "@type": "Person",
+            "@id": "https://alessandrocifani.com/#person",
+            "name": "Alessandro Cifani",
+            "alternateName": "acifani",
+            "description": "I manage engineers for a living and write software for fun.",
+            "url": "https://alessandrocifani.com/",
+            "image": "https://www.gravatar.com/avatar/b74ceb43f57ee68b44ac1969fe5a38cc?s=500",
+            "email": "alessandro.cifani@gmail.com",
+            "jobTitle": "Engineering manager",
+            "worksFor": {
+              "@type": "Organization",
+              "name": "TeamSystem",
+              "url": "https://www.teamsystem.com/"
+            },
+            "alumniOf": {
+              "@type": "CollegeOrUniversity",
+              "name": "Università di Camerino",
+              "url": "https://www.unicam.it/"
+            },
+            "sameAs": [
+              "https://www.linkedin.com/in/alessandrocifani/",
+              "https://github.com/acifani"
+            ]
+          }
+        }
       ]
     }
   </script>
@@ -267,7 +304,7 @@
       }
 
       .morning {
-        aspect-ratio: 1100 / 1580;
+        aspect-ratio: 1100 / 1340;
       }
 
       .night {

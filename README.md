@@ -6,7 +6,8 @@ A static page, served by GitHub Pages from `master`.
 
 - `index.template.html` has all the text and styles. Edit this one.
 - `js/` has the scripts, starting from `js/main.js`.
-- `index.html` and `dist/main.js` are what visitors get: the minified page, and all the scripts in one minified file. Don't edit them by hand. Run `pnpm install` once, then `pnpm run build` after every change to the template or a script, and commit the results too.
+- `index.html` and `dist/main.js` are what visitors get: the minified page, and all the scripts in one minified file. Don't edit them by hand. Run `pnpm install` once, then `pnpm run build` after every change to the template, a script or an image, and commit the results too.
+- `version.mjs` is the last step of the build. Cloudflare, in front of the site, lets browsers keep images, fonts and scripts for a month, so it adds a version to their addresses in `index.html`. It changes when the file does, and visitors get the new one.
 
 What the scripts do:
 
@@ -25,6 +26,8 @@ Each painting exists twice in `img/`: wide, and tall for screens up to 760px. Ea
 | `morning-wide-mask` | Which parts are what. Red: sky, green: water, blue: paint rather than bare paper (morning), or the hill with the two people (night). |
 
 The first three come as AVIF, and as WebP for browsers without AVIF. Both are made from the original render, not one from the other. The mask is only a WebP, and lossless, because its edges have to be exact.
+
+`share.jpg` is the picture that links to the site show, on LinkedIn or in a chat for example. It is a screenshot of the morning.
 
 People who ask their device for less motion get a still picture.
 
