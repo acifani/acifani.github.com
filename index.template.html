@@ -154,7 +154,10 @@
     .painting canvas {
       opacity: 0;
       transition: opacity 1.6s ease-out;
-      touch-action: pan-y; /* lets a finger scroll the page and still move the birds */
+      touch-action: pan-y pinch-zoom; /* lets a finger scroll and zoom the page, and still move the birds */
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     .painting canvas.ready {
@@ -167,6 +170,13 @@
 
     .night {
       aspect-ratio: 2560 / 1700;
+      scroll-margin-top: -9vw; /* a link to it skips the last of the paper */
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      html {
+        scroll-behavior: smooth;
+      }
     }
 
     main {
@@ -245,6 +255,10 @@
       margin: 8px 0 0;
       color: var(--blue-ink);
       font: 29px/1.1 'Nanum Pen Script', cursive;
+    }
+
+    .handwritten a {
+      text-decoration: none;
     }
 
     /* Half paper, so no dark line shows above the painting when its edge falls between two pixels. */
@@ -386,7 +400,7 @@
         <div>
           <dt><a href="https://alessandrocifani.com/vita/">vita</a></dt>
           <dd>Conway’s Game of Life. It’s used in <a href="https://github.com/deadprogram/cloudlife">Cloudlife</a> and on an electronic badge from the TinyGo project, and Ron Evans showed it in <a href="https://youtu.be/GkS7iLYcRsM">his closing keynote at GoLab 2024</a>.
-            <span class="handwritten">the stars below follow its rules</span>
+            <span class="handwritten"><a href="#stars">the stars below follow its rules</a></span>
           </dd>
         </div>
       </dl>
@@ -397,7 +411,7 @@
   </main>
 
   <footer>
-    <div class="painting night">
+    <div class="painting night" id="stars">
       <picture>
         <source media="(max-width: 760px)" type="image/avif" srcset="/img/night-tall.avif" />
         <source media="(max-width: 760px)" srcset="/img/night-tall.webp" />

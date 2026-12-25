@@ -7,7 +7,8 @@
 //
 // Now and then a bird is startled and tips over on its side. Its neighbours
 // copy it, then theirs, and because a bird on its side shows its wings, a
-// dark wave rolls through the flock.
+// dark wave rolls through the flock. A touch does the same to all birds around it, and they
+// make way as they would for a falcon.
 //
 // The sea is the plane y = 0, y points up and z away from the viewer. The unit is
 // one CSS pixel on a page 1280 wide, for something DISTANCE away.
@@ -28,8 +29,11 @@ const CELL = 22;
 
 const STARTLE = { copiesAfter: 0.07, copiesUntil: 0.3, lasts: 0.85, rests: 2.6 };
 
+// A touch in the flock: how far it reaches, how fast that spreads, and how many birds make it one.
+const SCARE = { reach: 165, spreads: 420, push: 750, lasts: 3, birds: 8, within: 70, haste: 70 };
 const TAU = Math.PI * 2;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const smooth = (value) => { const t = clamp(value, 0, 1); return t * t * (3 - 2 * t); };
 
 // `top` is the highest a bird should fly and `half` how far it may go to either side,
 // both as if it were DISTANCE away.
@@ -55,6 +59,7 @@ export function createMurmuration({ birds, half, top, isTall }) {
   let steps = 0;
   let nextStartle = 5;
   let pointer = null;
+  let scare = null;
 
   // Where the front of the flock is at a given moment.
   function routeAt(t) {
@@ -152,6 +157,11 @@ export function createMurmuration({ birds, half, top, isTall }) {
     startledFor[bird] = 0;
   }
 
+  function isNear(bird, point, distance) {
+    const scale = DISTANCE / z[bird];
+    return Math.hypot(x[bird] * scale - point.x, y[bird] * scale - point.y) < distance;
+  }
+
   // Moves everything on by STEP_SECONDS.
   function step() {
     const dt = STEP_SECONDS;
@@ -166,6 +176,10 @@ export function createMurmuration({ birds, half, top, isTall }) {
       nextStartle = 5 + Math.random() * 7;
       startle(Math.floor(Math.random() * count));
     }
+    if (scare && (scare.age += dt) > SCARE.lasts) scare = null;
+    const scareFront = scare ? scare.age * SCARE.spreads : 0;
+    const scarePush = scare ? SCARE.push * Math.exp(-scare.age * 3) : 0;
+    const fastest = FASTEST + (scare ? SCARE.haste * smooth(1 - scare.age / SCARE.lasts) : 0);
 
     for (let i = 0; i < count; i++) {
       const birdX = x[i], birdY = y[i], birdZ = z[i];
@@ -234,6 +248,23 @@ export function createMurmuration({ birds, half, top, isTall }) {
         }
       }
 
+      if (scare) {
+        const dx = birdX * scale - scare.x;
+        const dy = birdY * scale - scare.y;
+        const distance = Math.sqrt(dx * dx + dy * dy) + 1;
+        if (distance < scareFront) {
+          // some birds are bolder than others, and the gap is never a perfect circle
+          const reach = scare.reach * (0.8 + 0.3 * (homeZ[i] / 170) + (dx * dy * scare.slant + dx * dx * scare.width) / (distance * distance));
+          if (distance < reach) {
+            const push = (1 - distance / reach) * scarePush / distance;
+            ax += dx * push;
+            ay += dy * push;
+          }
+          // the front has just passed this bird
+          if (distance > scareFront - SCARE.spreads * dt * 1.01 && startledFor[i] > STARTLE.lasts) startledFor[i] = 0;
+        }
+      }
+
       startledFor[i] += dt;
       if (copying > 1 && startledFor[i] > STARTLE.rests) startledFor[i] = 0;
 
@@ -241,7 +272,7 @@ export function createMurmuration({ birds, half, top, isTall }) {
       const newVy = birdVy + ay * dt;
       const newVz = birdVz + az * dt;
       const speed = Math.sqrt(newVx * newVx + newVy * newVy + newVz * newVz) || 1;
-      const keep = clamp(speed, SLOWEST, FASTEST) / speed;
+      const keep = clamp(speed, SLOWEST, fastest) / speed;
       vx[i] = newVx * keep;
       vy[i] = newVy * keep;
       vz[i] = newVz * keep;
@@ -277,17 +308,13 @@ export function createMurmuration({ birds, half, top, isTall }) {
     setPointer(point) {
       pointer = point;
     },
-    startleAt(point) {
-      let closest = 0;
-      let shortest = Infinity;
-      for (let i = 0; i < count; i++) {
-        const scale = DISTANCE / z[i];
-        const distance = Math.hypot(x[i] * scale - point.x, y[i] * scale - point.y);
-        if (distance > shortest) continue;
-        shortest = distance;
-        closest = i;
-      }
-      startle(closest);
+    // Scares the birds around a point. Returns false when there are too few.
+    scareAt(point) {
+      let close = 0;
+      for (let i = 0; i < count && close < SCARE.birds; i++) if (isNear(i, point, SCARE.within)) close++;
+      if (close < SCARE.birds) return false;
+      scare = { x: point.x, y: point.y, age: 0, reach: SCARE.reach * (isTall ? 0.75 : 1), slant: Math.random() - 0.5, width: Math.random() * 0.4 };
+      return true;
     },
     // Lets some birds go. Returns false once the flock is as small as it should get.
     thin() {
