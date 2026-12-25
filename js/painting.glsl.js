@@ -140,6 +140,8 @@ float shoreAt(float y) {
 vec3 surfAt(vec2 at, float brush) {
   float near = at.y - waterline + .03;
   float fromShore = (at.x - shoreAt(at.y)) * ratio / near;
+  float softer = max(.02, fwidth(fromShore) * 1.3); // no steps along the edges
+  if (fromShore > 4.4 * waveGap || fromShore < -.3 - softer) return vec3(0.); // too far out, or dry sand
   float along = log(near);
   float level = max(0., log2(.0032 / near) + 3.);
   float beat = seconds / 8. + (textureLod(clouds, vec2(along * .16, .37), 1.).r - .5) * 1.6;
@@ -147,7 +149,7 @@ vec3 surfAt(vec2 at, float brush) {
     + (textureLod(clouds, vec2(along * .9, fromShore * .10), level).b - .5) * .75;
   float wave = fromShore / waveGap + bend * smoothstep(0., .8, fromShore) + beat;
   float behind = fract(wave), which = floor(wave);
-  float soft = max(.035, fwidth(wave) * 1.6), softer = max(.02, fwidth(fromShore) * 1.3); // no steps along the edges
+  float soft = max(.035, fwidth(wave) * 1.6);
 
   float lace = textureLod(clouds, vec2(wave * .42, along * 1.15) + brush * .05, level).r * .6
     + textureLod(clouds, vec2(wave * 1.05, along * 2.9) + brush * .09, level + .8).g * .4;

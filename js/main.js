@@ -54,9 +54,10 @@ async function start(painting) {
   const shape = `${name}-${isTall ? 'tall' : 'wide'}`;
   const files = [`${shape}.${format}`, `${shape}-mask.webp`];
   if (name === 'morning') files.push('boats.webp');
-  const images = await Promise.all(files.map((file) => loadImage(`/img/${file}${version}`)));
+  // The scene gets everything else ready while its images are still on their way
+  const images = Promise.all(files.map((file) => loadImage(`/img/${file}${version}`)));
   const scene = await create(gl, { isTall, images, sea: SEA[shape] });
-  for (const image of images) image.close();
+  for (const image of await images) image.close();
   if (painting.canvas !== canvas) return; // it was replaced in the meantime
 
   painting.scene = scene;
