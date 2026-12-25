@@ -384,14 +384,12 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
     },
     setPointer(point) {
       flock.setPointer(point && toFlock(point));
-      rings.follow(point && toPainting(point));
     },
-    // On the water rings spread, in the flock the birds make way, and from the empty sky they are called.
+    // In the flock the birds make way, and on the water rings spread.
     touch(point) {
       const [x, y] = toPainting(point);
       const place = toFlock(point);
-      if (y < waterline || flock.hasBirdsAt(place)) flock.touch(place);
-      else rings.add(x, y);
+      if (!flock.scareAt(place)) rings.add(x, y);
     },
     thin: flock.thin,
   };
