@@ -19,7 +19,7 @@ const DRAG_AFTER = 10; // CSS pixels to the side. Until then it may still turn o
 const PAN = { x: 0.0045, y: 0.006 }; // how far the view moves, as a part of the painting
 const PAN_SMOOTHING_MS = 420;
 
-const phone = matchMedia('(max-width: 760px)'); // the same width as in the page's CSS
+const phone = matchMedia('(max-width: 760px) and (max-aspect-ratio: 3/2)'); // the same as in the page's CSS
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const paintings = [
@@ -89,7 +89,7 @@ function restart(painting) {
 
 function frame(now) {
   frameRequest = requestAnimationFrame(frame);
-  const elapsed = Math.min(100, now - previousTime);
+  const elapsed = Math.max(0, Math.min(100, now - previousTime)); // the first frame can carry a time from before the start
   previousTime = now;
   averageFrame += (Math.min(elapsed, 50) - averageFrame) * 0.06; // one hiccup doesn't make a slow device
   // Frames are shown at a steady pace even when their timestamps are a little off
