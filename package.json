@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Personal website at https://alessandrocifani.com/",
   "scripts": {
-    "build": "pnpm run build:html && pnpm run build:js",
+    "build": "pnpm run build:js && pnpm run build:html && node version.mjs",
     "build:html": "html-minifier-terser --collapse-whitespace --remove-comments --minify-css true -o index.html index.template.html",
     "build:js": "esbuild js/main.js --bundle --minify --format=esm --target=es2020 --outfile=dist/main.js"
   },

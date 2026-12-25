@@ -9,8 +9,8 @@ import { PAINTING_GLSL, SCENE_GLSL, SKY_FRAGMENT } from './painting.glsl.js';
 import { createLayer, createNoise, createProgram, createTexture, describeBuffer } from './webgl.js';
 
 const PAINTINGS = {
-  wide: { ratio: 2560 / 1440, grain: 2560 / 256, birds: 3200, birdSize: 2.9, unitsPerHeight: 720, imageWidth: 2560 },
-  tall: { ratio: 1100 / 1870, grain: 1100 / 256, birds: 1300, birdSize: 3.3, unitsPerHeight: 1069, imageWidth: 1100 },
+  wide: { ratio: 2560 / 1440, grain: 2560 / 256, birds: 3200, birdSize: 2.9, unitsPerHeight: 720, flightHeight: 0.44, imageWidth: 2560 },
+  tall: { ratio: 1100 / 1870, grain: 1100 / 256, birds: 1300, birdSize: 3.3, unitsPerHeight: 1069, flightHeight: 0.39, imageWidth: 1100 },
 };
 const WATERLINE = 0.7;
 const WATER_TOP = 0.66; // where the water image starts
@@ -213,7 +213,7 @@ export async function createMorning(gl, { isTall, images, birdCount }) {
   const { ratio, grain } = layout;
   const total = birdCount ?? layout.birds;
   const half = layout.unitsPerHeight * ratio / 2;
-  const top = layout.unitsPerHeight * 0.44;
+  const top = layout.unitsPerHeight * layout.flightHeight;
 
   const programs = {
     birds: createProgram(gl, BIRDS_VERTEX, BIRDS_FRAGMENT),
