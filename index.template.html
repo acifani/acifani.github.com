@@ -49,7 +49,6 @@
             "description": "I manage engineers for a living and build software for fun.",
             "url": "https://alessandrocifani.com/",
             "image": "https://www.gravatar.com/avatar/b74ceb43f57ee68b44ac1969fe5a38cc?s=500",
-            "email": "alessandro.cifani@gmail.com",
             "jobTitle": "Engineering Manager",
             "worksFor": {
               "@type": "Organization",
@@ -314,8 +313,8 @@
       }
     }
 
-    /* Phones get their own, taller paintings. js/main.js uses the same width. */
-    @media (max-width: 760px) {
+    /* Phones get their own, taller paintings, unless held sideways. js/main.js has the same condition. */
+    @media (max-width: 760px) and (max-aspect-ratio: 3/2) {
       :root {
         --margin: 24px;
       }
@@ -352,14 +351,52 @@
         padding-bottom: 56px;
       }
     }
+
+    /* A phone held sideways: leaves room for the name below the painting. */
+    @media (min-aspect-ratio: 3/2) and (max-height: 500px) {
+      .morning {
+        aspect-ratio: auto;
+        height: 76vh;
+      }
+    }
+
+    @media print {
+      .painting,
+      .projects .handwritten {
+        display: none;
+      }
+
+      main {
+        padding-bottom: 40px;
+      }
+
+      .projects div {
+        break-inside: avoid;
+      }
+
+      footer {
+        background: none;
+        color: inherit;
+      }
+
+      .contact {
+        margin-top: 0;
+        padding-bottom: 0;
+        break-inside: avoid;
+      }
+
+      .contact .handwritten {
+        color: var(--blue-ink);
+      }
+    }
   </style>
 </head>
 
 <body>
   <header class="painting morning">
     <picture>
-      <source media="(max-width: 760px)" type="image/avif" srcset="/img/morning-tall.avif" />
-      <source media="(max-width: 760px)" srcset="/img/morning-tall.webp" />
+      <source media="(max-width: 760px) and (max-aspect-ratio: 3/2)" type="image/avif" srcset="/img/morning-tall.avif" />
+      <source media="(max-width: 760px) and (max-aspect-ratio: 3/2)" srcset="/img/morning-tall.webp" />
       <source type="image/avif" srcset="/img/morning-wide.avif" />
       <img src="/img/morning-wide.webp" fetchpriority="high" alt="Watercolor of the beach below Monte Conero on a hazy morning, with sailing boats, a rowing boat on the sand and a flock of birds in the sky" />
     </picture>
@@ -413,8 +450,8 @@
   <footer>
     <div class="painting night" id="stars">
       <picture>
-        <source media="(max-width: 760px)" type="image/avif" srcset="/img/night-tall.avif" />
-        <source media="(max-width: 760px)" srcset="/img/night-tall.webp" />
+        <source media="(max-width: 760px) and (max-aspect-ratio: 3/2)" type="image/avif" srcset="/img/night-tall.avif" />
+        <source media="(max-width: 760px) and (max-aspect-ratio: 3/2)" srcset="/img/night-tall.webp" />
         <source type="image/avif" srcset="/img/night-wide.avif" />
         <img src="/img/night-wide.webp" loading="lazy" alt="Watercolor of the same beach at night. Two people and a cat sit on the sand by the boat, looking at the stars over the sea" />
       </picture>

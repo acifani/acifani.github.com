@@ -227,7 +227,8 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
   const sun = [...layout.sun, 0.03, 0.14];
   const total = birdCount ?? layout.birds;
   const half = layout.unitsPerHeight * ratio / 2;
-  const top = layout.unitsPerHeight * layout.flightHeight;
+  const hidden = 1 - canvas.offsetHeight / (canvas.offsetWidth / ratio); // at the top, like crop below
+  const top = layout.unitsPerHeight * Math.min(layout.flightHeight, waterline - hidden - 0.03);
 
   const programs = {
     birds: createProgram(gl, BIRDS_VERTEX, BIRDS_FRAGMENT),
