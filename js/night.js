@@ -1,10 +1,12 @@
 // The night at the sea. The bright stars play Conway's Game of Life, and their
 // light falls on the water and the mountain. Now and then a shooting star comes
-// down, and new life starts where it goes out. Drawn over the still painting,
-// which stays as the fallback.
+// down, and new life starts where it goes out. A touch on the sky calls one, and
+// stars can be drawn by hand: Life waits until they are finished. Drawn over the
+// still painting, which stays as the fallback.
 
 import { GLIDER, R_PENTOMINO, createLife } from './life.js';
 import { PAINTING_GLSL, SCENE_GLSL, SKY_FRAGMENT, SURF_GLSL } from './painting.glsl.js';
+import { RINGS_GLSL, createRings } from './rings.js';
 import { createStrokes, surfOf } from './strokes.js';
 import { createLayer, createNoise, createProgram, createTexture, describeBuffer } from './webgl.js';
 
@@ -28,6 +30,7 @@ uniform float phase;     // between two generations, from 0 to 1
 uniform float cell;      // the width of one cell, as a part of the painting
 uniform float starSize;
 uniform float ratio;
+uniform vec4 hand;       // where the pointer is, and how much the stars around it brighten
 
 out vec2 at;
 out vec4 light;          // premultiplied colour of the glow, and how much of it there is
@@ -44,13 +47,15 @@ void main() {
   float justLit = exp(-max(0., sinceLit) * 1.6);
   float old = min(1., life.z / 14.);
   float twinkle = .86 + .14 * sin(seconds * (1. + vary * 2.) + vary * 40.);
-  float strength = presence * place.z * twinkle * (1. - .36 * old);
+  vec2 fromHand = (place.xy - hand.xy) * vec2(ratio, 1.) / .13;
+  float near = hand.z * exp(-dot(fromHand, fromHand));
+  float strength = presence * place.z * twinkle * (1. - .36 * old) * (1. + near * .7);
 
   vec3 warm = vec3(1., .933, .769), amber = vec3(1., .812, .541), cool = vec3(.663, .776, 1.);
   light = vec4(mix(vary > .6 ? amber : warm, cool, smoothstep(.3, .7, old)), 1.) * min(1., strength * (1. + justLit * .5));
   heart = strength * (1. - .25 * old);
 
-  float size = cell * starSize * (.75 + .75 * vary * vary) * (.6 + .4 * presence) * (1. - .28 * old) * (1. + justLit * .6);
+  float size = cell * starSize * (.75 + .75 * vary * vary) * (.6 + .4 * presence) * (1. - .28 * old) * (1. + justLit * .6 + near * .35);
   vec2 center = place.xy + at * size * vec2(.5, .5 * ratio);
   gl_Position = strength > .01 ? vec4(center.x * 2. - 1., 1. - center.y * 2., 0., 1.) : vec4(2., 2., 0., 1.);
 }`;
@@ -165,9 +170,10 @@ void main() {
 const NIGHT_FRAGMENT = `#version 300 es
 ${SCENE_GLSL}
 ${SURF_GLSL}
+${RINGS_GLSL}
 uniform vec4 couple;   // where they sit, their size, and how much a shooting star lights them up
 uniform vec2 landing;  // where it went out
-uniform vec4 tail;     // of the cat: where it starts, and its size
+uniform vec4 tail;     // of the cat: where it starts, its size, and how much the cat is enjoying itself
 uniform sampler2D stars;
 uniform sampler2D mirror; // see MIRROR_FRAGMENT
 
@@ -176,10 +182,17 @@ void main() {
   vec2 near = at + pan;
   vec2 bumps = paperBumps(at);
 
-  // now and then the cat moves the end of its tail
+  // a cat that is petted leans over
+  if (tail.w > 0.) {
+    vec2 onCat = (near - tail.xy) * vec2(ratio, 1.) / tail.z;
+    float up = clamp(-onCat.y / 1.8, 0., 1.);
+    near.x += tail.w * (.30 + .10 * sin(seconds * 3.4)) * up * up * smoothstep(1.45, .8, abs(onCat.x - .15)) * smoothstep(-3.2, -2.2, onCat.y) * tail.z / ratio;
+  }
+
+  // now and then it moves the end of its tail
   vec2 onTail = (near - tail.xy) * vec2(ratio, 1.) / tail.z;
   float far = clamp(-onTail.x / .75, 0., 1.2);
-  float swing = sin(seconds * 2.6) * smoothstep(.1, .8, sin(seconds * .43) + sin(seconds * .29));
+  float swing = sin(seconds * 2.6) * smoothstep(.1, .8, sin(seconds * .43) + sin(seconds * .29) + tail.w * 2.);
   near.y += swing * far * far * .22 * tail.z * smoothstep(-1.15, -.85, onTail.x) * smoothstep(.75, .45, abs(onTail.y));
 
   vec3 masks = texture(mask, near).rgb;
@@ -195,7 +208,8 @@ void main() {
   if (masks.g > 0.) {
     Sea sea = seaAt(at);
     vec2 ripple = waterRipple(sea);
-    ripple *= smoothstep(.6, 1., textureLod(mask, near, 3.).g);
+    vec3 rings = ringsAt(sea, bumps);
+    ripple = (ripple + rings.xy) * smoothstep(.6, 1., textureLod(mask, near, 3.).g);
     vec3 surface = waterAt(near + ripple);
 
     // the light of the stars on the water, broken up by the ripples
@@ -206,6 +220,7 @@ void main() {
     surface = 1. - (1. - surface) * (1. - min((shine.rgb * broken + shine.a) * vec3(1., .87, .68), .8));
     float dusk = smoothstep(.40, .62, dot(surface, vec3(.3, .59, .11)));
     surface = mix(surface, vec3(1., .90, .80), waterGlints(sea, bumps) * dusk * .55);
+    surface += rings.z > 0. ? rings.z * vec3(.30, .34, .40) : rings.z * surface * .45;
     color = mix(color, surface, masks.g);
   }
   if (at.y > waterline) color = mix(color, paintSurf(color, near, bumps), (1. - masks.r) * smoothstep(1., .93, at.y) * masks.b);
@@ -251,6 +266,7 @@ export async function createNight(gl, { isTall, images, sea }) {
   };
   const strokes = createStrokes(gl, { sea, time: 'night' });
   const surf = surfOf({ sea, time: 'night', isTall });
+  const rings = createRings({ sea, ratio });
   const { clouds, paper } = await createNoise(gl);
   await Promise.all([...Object.values(programs), strokes].map((program) => program.ready()));
   const [painting, mask] = images.map((image) => createTexture(gl, image));
@@ -293,10 +309,16 @@ export async function createNight(gl, { isTall, images, sea }) {
   let seconds = 0;
   let phase = 1;
   let pan = [0, 0];
-  let shooting = null;
-  let nextShooting = 6;
+  let shootingStars = [];
+  let nextShooting = 5;
   let landing = [0.7, 0.4];
-  let landedAt = -100;
+  let lamp = 0;            // the light of a landing, and what of it reaches the couple by now
+  let gleam = 0;
+  let hand = [0, 0, 0, 0]; // see STARS_VERTEX
+  let isHandHere = false;
+  let drawnTo = null;      // the last star drawn by hand, while drawing
+  let waitUntil = 0;       // Life doesn't go on before this
+  let pettedAt = -100;
 
   function updateStars({ isNewGeneration }) {
     for (let i = 0, at = 0; i < cells; i++, at += FLOATS_PER_STAR) {
@@ -319,30 +341,32 @@ export async function createNight(gl, { isTall, images, sea }) {
     updateStars({ isNewGeneration: true });
   }
 
+  function lightStar(column, row, since) {
+    life.add([[0, 0]], column, row);
+    const at = (row * columns + (column + columns) % columns) * FLOATS_PER_STAR;
+    starLife[at] = 1;
+    starLife[at + 2] = 0;
+    starLife[at + 3] = since;
+  }
+
+  const cellOf = (u, v) => [clamp(Math.floor(u / cell), 0, columns - 1), clamp(Math.floor((v - SKY_TOP) / cellHeight), 0, rows - 1)];
+
   // Lights a small group of stars that grows for a long time.
-  function addStars(u, v) {
-    const column = Math.floor(u / cell) - 1;
-    const row = Math.floor((v - SKY_TOP) / cellHeight) - 1;
-    if (row < 0 || row + 2 >= rows) return;
-    life.add(R_PENTOMINO, column, row);
-    for (const [dx, dy] of R_PENTOMINO) {
-      const at = ((row + dy) * columns + (column + dx + columns) % columns) * FLOATS_PER_STAR;
-      starLife[at] = 1;
-      starLife[at + 2] = 0;
-      starLife[at + 3] = seconds;
-    }
+  function addStars(u, v, since = seconds) {
+    const [column, row] = cellOf(u, v);
+    for (const [dx, dy] of R_PENTOMINO) lightStar(column - 1 + dx, clamp(row - 1, 0, rows - 3) + dy, since);
     updateStars({ isNewGeneration: false });
   }
 
-  function sendShootingStar() {
-    const fromLeft = Math.random() < 0.5;
-    const toX = fromLeft ? random(0.42, 0.72) : random(0.3, 0.6);
-    const toY = random(0.42, 0.53);
-    const length = random(0.28, 0.42) * (isTall ? 0.8 : 1);
+  function sendShootingStar(toX, toY, lasts = random(1.1, 1.5)) {
+    const fromLeft = toX < 0.3 ? false : toX > 0.7 ? true : Math.random() < 0.5;
+    const length = Math.min(random(0.28, 0.42) * (isTall ? 0.8 : 1), (toY - SKY_TOP + 0.05) / 0.6);
     const fromX = toX + (fromLeft ? -1 : 1) * length / Math.max(1, ratio) * 1.1;
-    shooting = { path: [fromX, toY - length * 0.6, toX, toY], startedAt: seconds, lasts: random(1.1, 1.5) };
+    shootingStars.push({ path: [fromX, toY - length * 0.6, toX, toY], startedAt: seconds, lasts });
     nextShooting = seconds + random(14, 26);
   }
+
+  const sendAnyShootingStar = () => sendShootingStar(random(0.36, 0.68), random(0.42, 0.53));
 
   function drawStars() {
     gl.enable(gl.BLEND);
@@ -351,13 +375,13 @@ export async function createNight(gl, { isTall, images, sea }) {
     programs.faintStars.use({ seconds, pixels: starPixels * (isTall ? 0.9 : Math.max(0.8, width / 1280)) });
     gl.drawArrays(gl.POINTS, 0, layout.faint);
     gl.bindVertexArray(stars);
-    programs.stars.use({ seconds, phase, cell, ratio, starSize: layout.starSize });
+    programs.stars.use({ seconds, phase, cell, ratio, starSize: layout.starSize, hand });
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cells);
     gl.bindVertexArray(null);
-    if (shooting) {
-      const progress = clamp((seconds - shooting.startedAt) / shooting.lasts, 0, 1);
+    for (const { path, startedAt, lasts } of shootingStars) {
+      const progress = clamp((seconds - startedAt) / lasts, 0, 1);
       programs.shootingStar.use({
-        path: shooting.path, progress, ratio, thickness: isTall ? 0.006 : 0.008,
+        path, progress, ratio, thickness: isTall ? 0.006 : 0.008,
         strength: Math.min(1, progress * 6) * Math.min(1, (1 - progress) * 5),
       });
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -367,6 +391,13 @@ export async function createNight(gl, { isTall, images, sea }) {
 
   updateStars({ isNewGeneration: true });
   nextGeneration();
+
+  const toPainting = (point) => [point.x / width, point.y / height];
+
+  // Whether a touch is on the couple or the cat. They are small, so it may be a finger's width off.
+  function isOn(point, [u, v], radius) {
+    return Math.hypot(point.x - u * width, point.y - v * height) < Math.max(22, radius * height);
+  }
 
   return {
     resize(sharpness) {
@@ -388,18 +419,24 @@ export async function createNight(gl, { isTall, images, sea }) {
     step(ms) {
       seconds += ms / 1000;
       phase += ms / 1000 / GENERATION_SECONDS;
-      if (phase >= 1) {
+      if (drawnTo || seconds < waitUntil) phase = Math.min(phase, 1);
+      else if (phase >= 1) {
         phase %= 1;
         nextGeneration();
       }
-      if (shooting && !shooting.hasLanded && seconds > shooting.startedAt + shooting.lasts * 0.8) {
-        shooting.hasLanded = true;
-        landing = shooting.path.slice(2);
-        landedAt = seconds;
-        addStars(shooting.path[2], shooting.path[3]);
+      for (const star of shootingStars) {
+        if (star.hasLanded || seconds < star.startedAt + star.lasts * 0.8) continue;
+        star.hasLanded = true;
+        landing = star.path.slice(2);
+        lamp = 1;
+        addStars(...landing);
       }
-      if (shooting && seconds > shooting.startedAt + shooting.lasts) shooting = null;
-      if (!shooting && seconds > nextShooting) sendShootingStar();
+      shootingStars = shootingStars.filter(({ startedAt, lasts }) => seconds < startedAt + lasts);
+      if (!shootingStars.length && seconds > nextShooting) sendAnyShootingStar();
+      lamp *= Math.exp(-ms / 1100);
+      gleam += (lamp - gleam) * (1 - Math.exp(-ms / 130));
+      hand[2] += ((isHandHere ? 1 : 0) - hand[2]) * (1 - Math.exp(-ms / 260));
+      rings.step(ms);
     },
     draw() {
       const view = {
@@ -431,11 +468,12 @@ export async function createNight(gl, { isTall, images, sea }) {
         });
       }
 
-      const sinceLanding = Math.max(0, seconds - landedAt);
+      const sincePetted = seconds - pettedAt;
+      const joy = clamp(sincePetted / 0.5, 0, 1) * clamp((3.4 - sincePetted) / 1.2, 0, 1);
       gl.viewport(0, 0, canvas.width, canvas.height);
       programs.scene.use({
-        ...view, ...surf, tail: [...sea.tail, 0], landing,
-        couple: [...sea.couple, Math.min(1, sinceLanding * 3) * Math.exp(-sinceLanding / 1.1)],
+        ...view, ...surf, ...rings.view, tail: [...sea.tail, joy * joy * (3 - 2 * joy)], landing,
+        couple: [...sea.couple, gleam > 0.004 ? gleam : 0],
         detail: Math.max(0, Math.log2(layout.imageWidth / canvas.width)),
         pixels: canvas.width / ratio,
         skyNow: skyNow.texture, light: light.texture, mirror: mirror.texture,
@@ -446,9 +484,41 @@ export async function createNight(gl, { isTall, images, sea }) {
     setPan(x, y) {
       pan = [x, y];
     },
-    // Lights a few stars at a point on the canvas.
-    touch(point) {
-      addStars(point.x / width, point.y / height);
+    setPointer(point) {
+      isHandHere = Boolean(point);
+      rings.follow(point && toPainting(point));
+      if (point) hand = [...toPainting(point), hand[2], 0];
+    },
+    // Lights the stars that the pointer passes. `isStill` is for people who prefer less motion.
+    drag(point, { isStill = false } = {}) {
+      const [u, v] = toPainting(point);
+      if (!drawnTo && (v < SKY_TOP || v > SKY_BOTTOM)) return;
+      const [column, row] = cellOf(u, v);
+      const [fromColumn, fromRow] = drawnTo ?? [column, row];
+      const steps = Math.max(1, Math.abs(column - fromColumn), Math.abs(row - fromRow));
+      if (drawnTo && column === fromColumn && row === fromRow) return;
+      for (let i = 1; i <= steps; i++) {
+        lightStar(Math.round(fromColumn + (column - fromColumn) * i / steps), Math.round(fromRow + (row - fromRow) * i / steps), isStill ? seconds - 1 : seconds);
+      }
+      drawnTo = [column, row];
+      updateStars({ isNewGeneration: false });
+    },
+    release() {
+      if (drawnTo) waitUntil = seconds + 0.9;
+      drawnTo = null;
+    },
+    // The sky answers with a shooting star, the sea with rings, and the cat likes it.
+    touch(point, { isStill = false } = {}) {
+      const [x, y] = toPainting(point);
+      const [catX, catY, catSize] = sea.tail;
+      if (isStill) {
+        if (y > SKY_TOP && y < waterline) addStars(x, y, seconds - 1);
+      } else if (isOn(point, [catX + 0.2 * catSize / ratio, catY - 0.9 * catSize], catSize * 1.4)) {
+        const since = seconds - pettedAt;
+        if (since > 0.5) pettedAt = seconds - 0.5 * clamp((3.4 - since) / 1.2, 0, 1); // goes on from how far it leans now
+      } else if (isOn(point, sea.couple, sea.couple[2] * 2)) sendAnyShootingStar();
+      else if (y < waterline) sendShootingStar(x, clamp(y, SKY_TOP + 0.05, SKY_BOTTOM), 0.95);
+      else rings.add(x, y);
     },
   };
 }

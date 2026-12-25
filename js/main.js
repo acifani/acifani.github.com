@@ -14,6 +14,8 @@ const EASE = [1, 0.8, 0.6];
 const SLOW_FRAME_MS = 21; // under about 48 frames a second
 const FRAMES_TO_JUDGE = 30;
 
+const DRAG_AFTER = 10; // CSS pixels to the side. Until then it may still turn out to be a tap or scrolling.
+
 const PAN = { x: 0.0045, y: 0.006 }; // how far the view moves, as a part of the painting
 const PAN_SMOOTHING_MS = 420;
 
@@ -170,13 +172,44 @@ function prepare(painting) {
   }, { rootMargin: '100% 0%' });
   approach.observe(canvas);
 
-  canvas.addEventListener('pointermove', (event) => painting.scene?.setPointer?.(positionOn(canvas, event)));
+  let pressed = null; // where, while the mouse button or a finger is down
+  let isDragging = false;
+  const answer = (action, ...values) => {
+    const isStill = !frameRequest;
+    painting.scene?.[action]?.(...values, { isStill });
+    if (isStill) painting.scene?.draw();
+  };
+  canvas.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button) return;
+    pressed = positionOn(canvas, event);
+    isDragging = false;
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!event.isPrimary) return;
+    const point = positionOn(canvas, event);
+    painting.scene?.setPointer(point);
+    if (!pressed || !painting.scene?.drag) return;
+    if (!isDragging) {
+      const aside = Math.abs(point.x - pressed.x);
+      if (aside < DRAG_AFTER || aside < Math.abs(point.y - pressed.y)) return;
+      isDragging = true;
+      canvas.setPointerCapture(event.pointerId);
+      answer('drag', pressed);
+    }
+    answer('drag', point);
+  });
   for (const type of ['pointerleave', 'pointerup', 'pointercancel']) {
-    canvas.addEventListener(type, () => painting.scene?.setPointer?.(null));
+    canvas.addEventListener(type, (event) => {
+      if (!event.isPrimary) return;
+      pressed = null;
+      if (isDragging) painting.scene?.release();
+      if (type !== 'pointerup' || event.pointerType !== 'mouse') painting.scene?.setPointer(null);
+    });
   }
+  // A click is a tap that didn't turn into scrolling or drawing
   canvas.addEventListener('click', (event) => {
-    painting.scene?.touch(positionOn(canvas, event));
-    if (!frameRequest) painting.scene?.draw();
+    if (!isDragging) answer('touch', positionOn(canvas, event));
+    isDragging = false;
   });
   canvas.addEventListener('webglcontextlost', () => {
     if (painting.canvas === canvas && ++painting.losses < 4) restart(painting);

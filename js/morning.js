@@ -6,6 +6,7 @@
 
 import { DISTANCE, FLOATS_PER_BIRD, STEP_SECONDS, createMurmuration } from './murmuration.js';
 import { PAINTING_GLSL, SCENE_GLSL, SKY_FRAGMENT, SURF_GLSL } from './painting.glsl.js';
+import { RINGS_GLSL, createRings } from './rings.js';
 import { createSails } from './sails.js';
 import { createStrokes, surfOf } from './strokes.js';
 import { createLayer, createNoise, createProgram, createTexture, describeBuffer } from './webgl.js';
@@ -164,6 +165,7 @@ void main() {
 const MORNING_FRAGMENT = `#version 300 es
 ${SCENE_GLSL}
 ${SURF_GLSL}
+${RINGS_GLSL}
 uniform sampler2D dabs; // see DABS_VERTEX
 
 void main() {
@@ -182,7 +184,8 @@ void main() {
   if (masks.g > 0.) {
     Sea sea = seaAt(at);
     vec2 ripple = waterRipple(sea);
-    ripple *= smoothstep(.6, 1., textureLod(mask, near, 3.).g);
+    vec3 rings = ringsAt(sea, bumps);
+    ripple = (ripple + rings.xy) * smoothstep(.6, 1., textureLod(mask, near, 3.).g);
     vec3 surface = waterAt(near + ripple);
 
     // reflections of the birds, broken up by the water
@@ -196,6 +199,7 @@ void main() {
     // the odd glint where a ripple catches the sun
     float bright = smoothstep(.70, .90, dot(surface, vec3(.3, .59, .11)));
     surface = mix(surface, vec3(1., .985, .95), waterGlints(sea, bumps) * bright * (.8 - sea.below * 2.));
+    surface = rings.z > 0. ? mix(surface, vec3(1., .985, .94), min(.8, rings.z * 1.1)) : surface * (1. + rings.z * vec3(.42, .34, .28));
     color = mix(color, surface, masks.g);
   }
   if (at.y > waterline) color = mix(color, paintSurf(color, near, bumps), (1. - masks.r) * mix(.45, 1., masks.b));
@@ -233,6 +237,7 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
   };
   const strokes = createStrokes(gl, { sea, time: 'morning' });
   const surf = surfOf({ sea, time: 'morning', isTall });
+  const rings = createRings({ sea, ratio });
   const { clouds, paper } = await createNoise(gl);
   await Promise.all([...Object.values(programs), strokes].map((program) => program.ready()));
   const [painting, mask, boats] = images.map((image) => createTexture(gl, image));
@@ -280,7 +285,8 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
   let frames = 0;
   let pan = [0, 0];
 
-  // From CSS pixels on the canvas to the units of the flock.
+  // From CSS pixels on the canvas to the painting, and to the units of the flock.
+  const toPainting = (point) => [point.x / width, crop + point.y / height * (1 - crop)];
   const toFlock = (point) => ({
     x: (point.x / width - 0.5) * half * 2,
     y: (waterline - crop - point.y / height * (1 - crop)) * layout.unitsPerHeight + EYE_LEVEL,
@@ -304,6 +310,7 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
     },
     step(ms) {
       seconds += ms / 1000;
+      rings.step(ms);
       unspent = Math.min(unspent + ms / 1000, STEP_SECONDS * 3);
       let moved = false;
       while (unspent >= STEP_SECONDS) {
@@ -355,7 +362,7 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.disable(gl.BLEND);
       programs.scene.use({
-        ...view, ...surf,
+        ...view, ...surf, ...rings.view,
         detail: Math.max(0, Math.log2(layout.imageWidth / canvas.width)),
         pixels: canvas.width / ratio,
         skyNow: skyNow.texture, light: light.texture, dabs: dabs.texture,
@@ -377,10 +384,14 @@ export async function createMorning(gl, { isTall, images, birdCount, sea }) {
     },
     setPointer(point) {
       flock.setPointer(point && toFlock(point));
+      rings.follow(point && toPainting(point));
     },
-    // Startles the birds nearest to a point on the canvas.
+    // On the water rings spread, in the flock the birds make way, and from the empty sky they are called.
     touch(point) {
-      flock.startleAt(toFlock(point));
+      const [x, y] = toPainting(point);
+      const place = toFlock(point);
+      if (y < waterline || flock.hasBirdsAt(place)) flock.touch(place);
+      else rings.add(x, y);
     },
     thin: flock.thin,
   };
